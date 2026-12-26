@@ -37,7 +37,7 @@ const days = (v) => (Array.isArray(v) ? v : []).map((d) => pick(d, ["day", "name
 const histRows = (h) => list(h, ["svs", "history", "seasons", "items", "rows", "results"]).filter((r) => r && (r.ts || r.date))
   .map((r) => ({ ...pick(r, ["season", "date", "ts", "prep", "castle", "pending", "prep_score", "opponent_prep_score"]), opponent: kidOf(r.opponent), days: days(r.prep_days) }));
 const TOTALS = ["prep_won", "prep_lost", "castle_won", "castle_lost", "castle_held"];
-const STATE = ["power", "player_count", "active_7d", "troop_power", "hero_total", "chief_gear_power", "chief_charm_power", "pet_power", "research_power", "labyrinth"];
+const STATE = ["power", "player_count", "active_7d", "troop_power", "hero_total", "chief_gear_power", "chief_charm_power", "pet_power", "research_power", "labyrinth", "hero_equip", "hero_no_equip", "master_power"];
 
 // 強い人の比較に使うランキング（王国ごとの上位100人）
 const BOARDS = ["labyrinth", "land_of_heroes", "cave_of_monsters", "charm_mine", "research_center", "gear_forge", "gaia_heart", "hero_equip", "hero_no_equip", "chief_gear", "chief_charm", "pet_power", "master_power", "research_power", "troop_power", "personal_power"];
@@ -49,9 +49,12 @@ async function kingdom(kid) {
   const raw = b.boards ?? b.state?.boards ?? [];
   const boards = Array.isArray(raw) ? raw : Object.entries(raw).map(([key, v]) => ({ key, ...(Array.isArray(v) ? { rows: v } : v) }));
   // まとめて返ってこなかったランキングは、1つずつ取る
-  for (const key of BOARDS) if (!boards.some((x) => x.key === key)) {
+  const ROWS = ["rows", "entries", "items", "ranks"];
+  for (const key of BOARDS) if (!list(boards.find((x) => x.key === key), ROWS).length) {
     const j = await api(`/states/${kid}/ranks?board=${key}&limit=100`).catch((e) => { console.error(`${kid} ${key}: ${e.message}`); return null; });
-    if (j) boards.push({ key, rows: list(j, ["rows", "ranks", "entries", "items"]) });
+    const inner = [j, j?.board, j?.boards?.[0] ?? j?.boards?.[key], j?.ranks, Object.values(j?.boards ?? {})[0]].map((x) => list(x, ROWS)).find((x) => x.length && x[0]?.score != null) ?? [];
+    console.log(`${kid} ${key}: まとめての取得は空、個別 ${inner.length} 件${inner.length ? "" : `（項目 ${Object.keys(j ?? {}).join(",")}）`}`);
+    boards.unshift({ key, rows: inner });
   }
   const rows = (key) => list(boards.find((x) => x.key === key), ["rows", "entries", "items", "ranks"]);
   const people = new Map();
@@ -70,17 +73,23 @@ async function kingdom(kid) {
 
 // 地底探検の上位50人の、くわしい情報（1日1回、1王国で約100回）
 const STATS = ["troop_power", "research_power", "hero_power", "hero_gear_power", "chief_gear_power", "chief_charm_power", "pet_power", "expert_power"];
+const slimStats = (x) => Object.fromEntries(STATS.map((key) => [key, x?.[key]?.value]).filter(([, v]) => v != null));
+// 初めて調べる人の数字は順番待ちになるので、wait で待つ。それでも無ければ次の回に取り直す
+async function stats(ids) {
+  const j = await api(`/players/stats?ids=${ids.join(",")}&id_type=uid&max_age=86400&wait=50`);
+  return new Map(list(j, ["players", "items"]).map((x) => [String(x.uid), slimStats(x.stats)]));
+}
 async function details(k) {
   const ids = k.people.filter((p) => p.s.labyrinth && /^\d+$/.test(p.id)).sort((a, b) => a.s.labyrinth[0] - b.s.labyrinth[0]).slice(0, 50).map((p) => p.id);
   if (!ids.length) throw new Error("地底探検の順位がありません");
   const q = `ids=${ids.join(",")}&id_type=uid`;
-  const st = new Map(list(await api(`/players/stats?${q}&max_age=86400`), ["players", "items"]).map((x) => [String(x.uid), x.stats ?? {}]));
+  const st = await stats(ids).catch((e) => { console.error(`点数の内訳: ${e.message}`); return new Map(); });
   const pl = list(await api(`/players?${q}&include=base,heroes,troops&max_age=86400`), ["players", "items"]);
   const p = {};
   for (const id of ids) {
     const o = pl.find((x) => String(x.uid ?? x.player?.uid) === id) ?? {}, sec = (key) => o[key] ?? o.player?.[key];
     p[id] = {
-      st: Object.fromEntries(STATS.map((key) => [key, st.get(id)?.[key]?.value]).filter(([, v]) => v != null)),
+      st: st.get(id) ?? {},
       power: o.player?.power ?? null,
       troops: list(sec("troops") ?? sec("troop_levels"), ["troops", "items"]).map((t) => [t.type, t.tier ?? null, t.fire_crystal_level ?? null]),
       heroes: list(sec("heroes"), ["heroes", "team", "items"]).map((h) => ({
@@ -173,6 +182,25 @@ for (const k of [out.us, out.opp]) if (usage?.frosty && k?.people?.length && out
   out.detail[k.kid] = { date: jstDay, at: now, p };
   return `${Object.keys(p).length} 人`;
 });
+for (const k of [out.us, out.opp]) {
+  const d = out.detail[k?.kid];
+  if (!d || !usage?.frosty) continue;
+  const miss = Object.keys(d.p).filter((id) => !Object.keys(d.p[id].st).length);
+  if (miss.length && (d.tries ?? 0) < 8) await part(`点数の内訳 ${k.kid}`, async () => {
+    d.tries = (d.tries ?? 0) + 1;
+    const m = await stats(miss);
+    for (const id of miss) if (m.has(id)) d.p[id].st = m.get(id);
+    return `${miss.length} 人を取り直し、残り ${miss.filter((id) => !Object.keys(d.p[id].st).length).length} 人`;
+  });
+  // ランキングが空の項目は、地底探検の上位50人の数字から順位を作る
+  k.partial = [];
+  for (const [key, stat] of [["hero_equip", "hero_gear_power"], ["hero_no_equip", "hero_power"]]) {
+    if (k.people.some((p) => p.s[key])) continue;
+    const l = k.people.filter((p) => d.p[p.id]?.st[stat] != null).sort((a, b) => d.p[b.id].st[stat] - d.p[a.id].st[stat]);
+    l.forEach((p, i) => { p.s[key] = [i + 1, d.p[p.id].st[stat]]; });
+    if (l.length) k.partial.push(key);
+  }
+}
 
 if (!ok) { console.error("何も取れなかったので、前回のデータを残します。"); process.exit(1); }
 out.kid = KID; out.updated_at = now;
