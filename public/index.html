@@ -27,11 +27,6 @@ button { font:inherit; color:inherit; cursor:pointer }
   clip-path:polygon(calc(var(--x) + 12px) 0, calc(var(--x) - 10px) 14%, calc(var(--x) + 9px) 29%, calc(var(--x) - 13px) 45%, calc(var(--x) + 11px) 60%, calc(var(--x) - 8px) 76%, calc(var(--x) + 12px) 89%, calc(var(--x) - 6px) 100%, 100% 100%, 100% 0) }
 .front.tbd .foe { background:#5B6878 }
 .sides { position:relative; display:flex; justify-content:space-between; gap:16px; padding-top:24px; padding-bottom:28px }
-.sides { padding-bottom:124px }
-.chara { position:absolute; bottom:0; left:var(--x); width:116px } .chara img { display:block; width:100%; height:auto }
-.chara.me { margin-left:-132px } .chara.you { margin-left:16px }
-.front.tbd .you img { filter:brightness(0); opacity:.5 }
-@media (min-width:1050px) { .sides { max-width:none; min-height:190px; padding:24px 32px 28px } .chara { width:150px } .chara.me { margin-left:-168px } .chara.you { margin-left:18px } }
 .side:last-child { text-align:right }
 .side h1,.side h2 { margin:0; font:700 clamp(40px,11vw,72px)/1 var(--num) }
 .side p { margin:8px 0 0; font:700 clamp(24px,7vw,40px)/1.1 var(--num) }
@@ -102,7 +97,7 @@ footer { margin-top:48px; border-top:1px solid var(--line); padding:20px 0 32px;
 </head>
 <body>
 <header>
-  <div class="front tbd" id="front"><div class="foe"></div><div class="wrap sides" id="sides"></div><div class="chara me" aria-hidden="true"><img src="img/hero.svg" alt="" width="160" height="150"></div><div class="chara you" aria-hidden="true"><img src="img/demon.svg" alt="" width="160" height="150"></div></div>
+  <div class="front tbd" id="front"><div class="foe"></div><div class="wrap sides" id="sides"></div></div>
   <div class="clock"><div class="wrap" id="clock"></div></div>
 </header>
 <nav aria-label="ページ内"><div class="wrap"><a href="#today">やること</a><a href="#score">点数</a><a href="#rank">順位</a><a href="#foe">相手</a><a href="#past">戦績</a></div></nav>
