@@ -76,6 +76,7 @@ h3 { margin:0 0 8px; font-size:16px }
 .rank li:last-child { border:0 } .rank .num { font-size:20px } .rank .n { color:var(--mute) }
 .rank b { overflow-wrap:anywhere } .rank small { display:block; color:var(--mute); font-size:12px }
 .find { width:100%; min-height:44px; padding:0 14px; border:1px solid var(--line); border-radius:8px; font:inherit; font-size:16px; background:var(--card); color:inherit; margin-bottom:12px }
+.pickers { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:0 8px }
 .two { display:grid; gap:12px } @media (min-width:760px) { .two { grid-template-columns:1fr 1fr } .btn { width:auto } }
 
 .past li { grid-template-columns:62px 1fr auto }
@@ -122,7 +123,7 @@ const DAYS = [
   { name: "英雄育成・兵士訓練", use: [["ミスリル", "1個 144,000点"], ["専用装備のパーツ", "1個 8,000点"], ["エナジー石", "1個 4,000点"], ["訓練加速", "1分 30点"], ["兵士訓練", "Lv10 60点・Lv11 75点"]], tip: "前の日に始めた長い訓練を、この日に終わらせる。", eve: "長い訓練を始めて、木曜に終わるようにする。" },
   { name: "力の底上げ", use: [["火晶", "1個 2,000点"], ["残った加速", "1分 30点"], ["領主装備", ""], ["ペットの突破", ""]], tip: "最後の日。土曜19:00の戦闘までに使いきる。", eve: "領主装備の素材をそろえる。" },
 ];
-let S = null, site = null, loaded = false, dayTab = null, rType = "players", rPhase = "overall", rAll = false, rQ = "";
+let S = null, site = null, loaded = false, dayTab = null, rType = "players", rPhase = "overall", rAll = false, rQ = "", rAlly = "";
 
 // 準備 月9:00 → 土19:00 戦闘 → 21:00 王城戦 → 日7:00 終了（日本時間）。4週間ごと
 function plan(t = Date.now()) {
@@ -171,12 +172,7 @@ function drawToday() {
     <dl><div><dt>コツ</dt><dd>${d.tip}</dd></div><div><dt>前の日までに</dt><dd>${d.eve}</dd></div></dl>
     <button class="btn" id="copy">チャット用にコピー</button></div>`;
   $("today").querySelectorAll("[data-d]").forEach(b => b.onclick = () => { dayTab = +b.dataset.d; drawToday(); $("today").querySelector(`[data-d="${dayTab}"]`).focus(); });
-  $("copy").onclick = async e => {
-    const b = e.currentTarget, text = `【SvS ${i + 1}日目 ${WD[i]}曜 ${d.name}】\n${d.use.map(([n, s]) => `・${n}${s ? `（${s}）` : ""}`).join("\n")}\n${d.tip}`;
-    try { await navigator.clipboard.writeText(text); b.textContent = "コピーしました"; }
-    catch { b.outerHTML = `<textarea class="find" rows="7" readonly aria-label="チャット用の文">${esc(text)}</textarea><p class="dim">長押しでコピーしてください。</p>`; return; }
-    setTimeout(() => { if (b.isConnected) b.textContent = "チャット用にコピー"; }, 2000);
-  };
+  $("copy").onclick = e => copyText(e.currentTarget, `【SvS ${i + 1}日目 ${WD[i]}曜 ${d.name}】\n${d.use.map(([n, s]) => `・${n}${s ? `（${s}）` : ""}`).join("\n")}\n${d.tip}`, "チャット用にコピー");
 }
 function drawScore() {
   const c = S?.current, cur = c && (c.days || []).some(d => has(d.state_score) && (Number(d.state_score) || Number(d.opponent_score)));
@@ -187,23 +183,45 @@ function drawScore() {
     <div class="card">${body ? key(r.opponent) + body + (cur ? "" : `<p class="dim">${md(when(r))}の対戦　${badge(r)}</p>`) : `点数は、準備期間が始まるとここに出ます。`}</div>
     ${cur || !body ? "" : `<p class="dim">今回の点数は、準備期間が始まるとここに出ます。</p>`}`;
 }
+const ally = r => r.alliance_abbr || "無所属";
+async function copyText(b, text, label) {
+  try { await navigator.clipboard.writeText(text); b.textContent = "コピーしました"; setTimeout(() => { if (b.isConnected) b.textContent = label; }, 2000); }
+  catch { b.outerHTML = `<textarea class="find" rows="8" readonly aria-label="コピーする文">${esc(text)}</textarea><p class="dim">長押しでコピーしてください。</p>`; }
+}
 function drawRank() {
   const R = S?.ranks, ph = ["overall", ...WD.map((_, i) => `day_${i + 1}`)].filter(p => R?.players?.[p] || R?.alliances?.[p]);
   if (!ph.length) { $("rank").innerHTML = `<h2>準備の順位</h2><div class="card">順位は、準備期間が始まるとここに出ます。</div>`; return; }
   if (!ph.includes(rPhase)) rPhase = ph[0];
+  const solo = rType === "players", base = R[rType]?.[rPhase] || [], cnt = {};
+  if (solo) base.forEach(r => cnt[ally(r)] = (cnt[ally(r)] || 0) + 1);
+  if (rAlly && !(rAlly in cnt)) cnt[rAlly] = 0;
   $("rank").innerHTML = `<h2>${R.old ? "前回の準備の順位" : "準備の順位"}</h2>
     <div class="tabs fit" role="group" aria-label="種類">${[["players", "個人"], ["alliances", "同盟"]].map(([k, l]) => `<button data-t="${k}" aria-pressed="${k === rType}">${l}</button>`).join("")}</div>
     <div class="tabs" role="group" aria-label="期間">${ph.map(p => `<button data-p="${p}" aria-pressed="${p === rPhase}">${p === "overall" ? "合計" : WD[p.slice(4) - 1]}</button>`).join("")}</div>
-    <input class="find" type="search" id="q" placeholder="名前・同盟で探す" aria-label="名前・同盟で探す" value="${esc(rQ)}"><div class="card" id="rows"></div>`;
+    <div class="pickers">${solo ? `<select class="find" id="ally" aria-label="同盟で絞り込む"><option value="">すべての同盟</option>${Object.entries(cnt).sort((x, y) => y[1] - x[1]).map(([k, n]) => `<option value="${esc(k)}"${k === rAlly ? " selected" : ""}>${esc(k)}（${n}人）</option>`).join("")}</select>` : ""}
+    <input class="find" type="search" id="q" placeholder="名前で探す" aria-label="名前で探す" value="${esc(rQ)}"></div><div class="card" id="rows"></div>${solo ? `<p class="dim">公開されている上位${base.length}人だけの順位です。ここにいない人も、点を取っていることがあります。</p>` : ""}`;
   const rows = () => {
-    const q = rQ.trim().toLowerCase(), all = (R[rType]?.[rPhase] || []).filter(r => !q || `${r.nick_name ?? ""} ${r.alliance_abbr ?? ""} ${r.abbr ?? ""} ${r.name ?? ""}`.toLowerCase().includes(q)), cut = rAll || q ? all : all.slice(0, 10);
-    $("rows").innerHTML = cut.length ? `<ol class="rank">${cut.map(r => `<li><span class="num n">${esc(r.rank)}</span><span><b>${esc(r.nick_name ?? r.name)}</b><small>${esc(r.alliance_abbr ?? r.abbr ?? "")}${r.pair_rank ? `　両王国で${esc(r.pair_rank)}位` : ""}</small></span><span class="num">${jp(r.score)}</span></li>`).join("")}</ol>${all.length > cut.length ? `<button class="btn sub" id="more">${all.length}件すべて見る</button>` : ""}`
-      : q ? "見つかりません。載るのは上位だけです。" : "この日の順位はまだありません。";
+    const q = rQ.trim().toLowerCase(), on = solo && rAlly, unit = solo ? "人" : "同盟";
+    // 絞り込み中は、左の番号を同盟の中の順番にする
+    const all = base.filter(r => !on || ally(r) === rAlly).map((r, i) => ({ ...r, no: on ? i + 1 : r.rank }))
+      .filter(r => !q || `${r.nick_name ?? ""} ${r.abbr ?? ""} ${r.name ?? ""}`.toLowerCase().includes(q));
+    const cut = rAll || q || on ? all : all.slice(0, 10);
+    const sub = r => [on ? "" : solo ? ally(r) : r.abbr, on ? `王国で${r.rank}位` : "", r.pair_rank ? `両王国で${r.pair_rank}位` : ""].filter(Boolean).join("　");
+    const label = `表示中の${cut.length}${unit}をコピー`;
+    $("rows").innerHTML = cut.length ? `<button class="btn" id="rcopy">${label}</button><ol class="rank">${cut.map(r => `<li><span class="num n">${esc(r.no)}</span><span><b>${esc(r.nick_name ?? r.name)}</b><small>${esc(sub(r))}</small></span><span class="num">${jp(r.score)}</span></li>`).join("")}</ol>${all.length > cut.length ? `<button class="btn sub" id="more">${all.length}${unit}すべて見る</button>` : ""}`
+      : q ? "見つかりません。載るのは上位だけです。" : on ? `${esc(rAlly)}の人は、この日の上位にいません。` : "この日の順位はまだありません。";
     if ($("more")) $("more").onclick = () => { rAll = true; rows(); };
+    if ($("rcopy")) $("rcopy").onclick = e => {
+      const t = Date.parse(R.at), phase = rPhase === "overall" ? "合計" : `${WD[rPhase.slice(4) - 1]}曜`;
+      const head = `【${R.old ? "前回の" : ""}SvS準備 ${phase} ${on ? rAlly + "の個人" : solo ? "個人" : "同盟"}順位】${R.old || !t ? "" : `${md(t)} ${hm(t)}時点`}`;
+      const line = r => solo ? `${r.no}位 ${r.nick_name}${on ? "" : `［${ally(r)}］`} ${jp(r.score)}${on ? `（王国${r.rank}位）` : ""}` : `${r.no}位 ［${r.abbr ?? ""}］${r.name ?? ""} ${jp(r.score)}`;
+      copyText(e.currentTarget, [head, ...cut.map(line)].join("\n"), label);
+    };
   };
   rows();
   $("q").oninput = e => { rQ = e.target.value; rows(); };
-  $("rank").querySelectorAll(".tabs button").forEach(b => b.onclick = () => { if (b.dataset.t) rType = b.dataset.t; else rPhase = b.dataset.p; rAll = false; const sel = b.dataset.t ? `[data-t="${b.dataset.t}"]` : `[data-p="${b.dataset.p}"]`; drawRank(); $("rank").querySelector(sel).focus(); });
+  if ($("ally")) $("ally").onchange = e => { rAlly = e.target.value; rows(); };
+  $("rank").querySelectorAll(".tabs button").forEach(b => b.onclick = () => { if (b.dataset.t) { rType = b.dataset.t; rQ = ""; } else rPhase = b.dataset.p; rAll = false; const sel = b.dataset.t ? `[data-t="${b.dataset.t}"]` : `[data-p="${b.dataset.p}"]`; drawRank(); $("rank").querySelector(sel).focus(); });
 }
 function drawFoe() {
   const o = S?.opp, k = S?.current?.opponent, u = S?.us;
@@ -229,7 +247,8 @@ function drawNotice() {
 }
 function draw() {
   drawClock(); drawFront(); drawNotice(); drawToday(); drawScore();
-  if (document.activeElement?.id !== "q") drawRank();
+  const f = document.activeElement?.id;
+  if (f !== "q") { drawRank(); if (f === "ally") $("ally")?.focus(); }
   drawFoe(); drawPast();
   $("upd").textContent = S?.updated_at ? `データ更新 ${md(Date.parse(S.updated_at))} ${hm(Date.parse(S.updated_at))}（日本時間）。1時間ごとの予定です。` : loaded ? "データはまだ読み込めていません。少し時間をおいて開き直してください。" : "";
 }
