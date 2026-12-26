@@ -39,15 +39,26 @@ const histRows = (h) => list(h, ["svs", "history", "seasons", "items", "rows", "
 const TOTALS = ["prep_won", "prep_lost", "castle_won", "castle_lost", "castle_held"];
 const STATE = ["power", "player_count", "active_7d", "troop_power", "hero_total", "chief_gear_power", "chief_charm_power", "pet_power", "research_power", "labyrinth"];
 
+// 強い人の比較に使うランキング（王国ごとの上位100人）
+const BOARDS = ["labyrinth", "land_of_heroes", "cave_of_monsters", "charm_mine", "research_center", "gear_forge", "gaia_heart", "chief_gear", "chief_charm", "pet_power", "master_power", "personal_power"];
+const DUNGEON = new Set(BOARDS.slice(1, 7)); // 点の万の位はダンジョンの番号なので外す（10488 → 488、表示は score_label の「49-8」）
+
 async function kingdom(kid) {
-  const b = await api(`/states/${kid}?include=boards&limit=50`);
+  const b = await api(`/states/${kid}?include=boards&limit=100`);
   if (!b) throw new Error(`王国 ${kid} が見つかりません`);
   const raw = b.boards ?? b.state?.boards ?? [];
   const boards = Array.isArray(raw) ? raw : Object.entries(raw).map(([key, v]) => ({ key, ...(Array.isArray(v) ? { rows: v } : v) }));
   const rows = (key) => list(boards.find((x) => x.key === key), ["rows", "entries", "items", "ranks"]);
+  const people = new Map();
+  for (const key of BOARDS) rows(key).forEach((r, i) => {
+    if (r.score == null) return;
+    const id = String(r.uid ?? r.nick_name), x = people.get(id) ?? { id, n: r.nick_name ?? "", a: r.alliance_abbr ?? "", s: {} };
+    x.s[key] = [r.rank ?? i + 1, DUNGEON.has(key) ? r.score % 10000 : r.score, ...(DUNGEON.has(key) && r.score_label ? [r.score_label] : [])];
+    people.set(id, x);
+  });
   return {
     kid, at: now, state: pick(b.state ?? b, STATE),
-    labyrinth: rows("labyrinth").slice(0, 50).map((r) => r.score ?? null),
+    people: [...people.values()],
     alliances: rows("alliance_power").slice(0, 5).map((r) => pick(r, ["abbr", "name", "score", "member_count"])),
   };
 }
