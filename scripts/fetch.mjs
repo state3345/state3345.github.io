@@ -21,7 +21,7 @@ async function api(p) {
     const wait = last + GAP - Date.now();
     if (wait > 0) await new Promise((r) => setTimeout(r, wait));
     last = Date.now();
-    const res = await fetch(BASE + p, { headers: { Authorization: `Bearer ${KEY}`, Accept: "application/json" }, signal: AbortSignal.timeout(60000) });
+    const res = await fetch(BASE + p, { headers: { Authorization: `Bearer ${KEY}`, Accept: "application/json" }, signal: AbortSignal.timeout(150000) });
     if (res.status === 404) return null;
     if (res.ok) return res.json();
     const text = (await res.text().catch(() => "")).slice(0, 160);
@@ -40,7 +40,7 @@ const TOTALS = ["prep_won", "prep_lost", "castle_won", "castle_lost", "castle_he
 const STATE = ["power", "player_count", "active_7d", "troop_power", "hero_total", "chief_gear_power", "chief_charm_power", "pet_power", "research_power", "labyrinth"];
 
 // 強い人の比較に使うランキング（王国ごとの上位100人）
-const BOARDS = ["labyrinth", "land_of_heroes", "cave_of_monsters", "charm_mine", "research_center", "gear_forge", "gaia_heart", "chief_gear", "chief_charm", "pet_power", "master_power", "personal_power"];
+const BOARDS = ["labyrinth", "land_of_heroes", "cave_of_monsters", "charm_mine", "research_center", "gear_forge", "gaia_heart", "hero_equip", "hero_no_equip", "chief_gear", "chief_charm", "pet_power", "master_power", "research_power", "troop_power", "personal_power"];
 const DUNGEON = new Set(BOARDS.slice(1, 7)); // 点の万の位はダンジョンの番号なので外す（10488 → 488、表示は score_label の「49-8」）
 
 async function kingdom(kid) {
@@ -48,6 +48,11 @@ async function kingdom(kid) {
   if (!b) throw new Error(`王国 ${kid} が見つかりません`);
   const raw = b.boards ?? b.state?.boards ?? [];
   const boards = Array.isArray(raw) ? raw : Object.entries(raw).map(([key, v]) => ({ key, ...(Array.isArray(v) ? { rows: v } : v) }));
+  // まとめて返ってこなかったランキングは、1つずつ取る
+  for (const key of BOARDS) if (!boards.some((x) => x.key === key)) {
+    const j = await api(`/states/${kid}/ranks?board=${key}&limit=100`).catch((e) => { console.error(`${kid} ${key}: ${e.message}`); return null; });
+    if (j) boards.push({ key, rows: list(j, ["rows", "ranks", "entries", "items"]) });
+  }
   const rows = (key) => list(boards.find((x) => x.key === key), ["rows", "entries", "items", "ranks"]);
   const people = new Map();
   for (const key of BOARDS) rows(key).forEach((r, i) => {
@@ -61,6 +66,30 @@ async function kingdom(kid) {
     people: [...people.values()],
     alliances: rows("alliance_power").slice(0, 5).map((r) => pick(r, ["abbr", "name", "score", "member_count"])),
   };
+}
+
+// 地底探検の上位50人の、くわしい情報（1日1回、1王国で約100回）
+const STATS = ["troop_power", "research_power", "hero_power", "hero_gear_power", "chief_gear_power", "chief_charm_power", "pet_power", "expert_power"];
+async function details(k) {
+  const ids = k.people.filter((p) => p.s.labyrinth && /^\d+$/.test(p.id)).sort((a, b) => a.s.labyrinth[0] - b.s.labyrinth[0]).slice(0, 50).map((p) => p.id);
+  if (!ids.length) throw new Error("地底探検の順位がありません");
+  const q = `ids=${ids.join(",")}&id_type=uid`;
+  const st = new Map(list(await api(`/players/stats?${q}&max_age=86400`), ["players", "items"]).map((x) => [String(x.uid), x.stats ?? {}]));
+  const pl = list(await api(`/players?${q}&include=base,heroes,troops&max_age=86400`), ["players", "items"]);
+  const p = {};
+  for (const id of ids) {
+    const o = pl.find((x) => String(x.uid ?? x.player?.uid) === id) ?? {}, sec = (key) => o[key] ?? o.player?.[key];
+    p[id] = {
+      st: Object.fromEntries(STATS.map((key) => [key, st.get(id)?.[key]?.value]).filter(([, v]) => v != null)),
+      power: o.player?.power ?? null,
+      troops: list(sec("troops") ?? sec("troop_levels"), ["troops", "items"]).map((t) => [t.type, t.tier ?? null, t.fire_crystal_level ?? null]),
+      heroes: list(sec("heroes"), ["heroes", "team", "items"]).map((h) => ({
+        n: h.name ?? "", lv: h.level ?? null, star: h.stars ?? null, ex: h.exclusive_gear?.level ?? h.exclusive_gear_level ?? null,
+        g: Object.fromEntries((h.gear ?? []).map((g) => [g.slot, [g.enhancement_level ?? 0, g.refine_level ?? 0]])),
+      })),
+    };
+  }
+  return p;
 }
 
 let out = {};
@@ -134,6 +163,16 @@ if (opponent && opponent !== KID) await part(`相手 ${opponent}`, async () => {
   out.opp = { ...k, history: histRows(h).filter((r) => !r.pending).slice(0, 8), totals: pick(h, TOTALS) };
 });
 if (out.opp && out.opp.kid !== opponent) delete out.opp;
+
+const jstDay = new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
+out.detail ??= {};
+for (const id of Object.keys(out.detail)) if (![KID, opponent].includes(Number(id))) delete out.detail[id];
+for (const k of [out.us, out.opp]) if (usage?.frosty && k?.people?.length && out.detail[k.kid]?.date !== jstDay) await part(`くわしい情報 ${k.kid}`, async () => {
+  const p = await details(k);
+  if (!Object.values(p).some((x) => x.heroes.length || Object.keys(x.st).length)) throw new Error("中身がありません");
+  out.detail[k.kid] = { date: jstDay, at: now, p };
+  return `${Object.keys(p).length} 人`;
+});
 
 if (!ok) { console.error("何も取れなかったので、前回のデータを残します。"); process.exit(1); }
 out.kid = KID; out.updated_at = now;

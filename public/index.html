@@ -72,6 +72,9 @@ h3 { margin:0 0 8px; font-size:16px }
 .vsl { gap:0 } .vsl li { padding:10px 0; border-bottom:1px solid var(--line) } .vsl li:last-child { border:0 }
 .vsl button { display:grid; grid-template-columns:1fr 32px 1fr; align-items:center; gap:4px; width:100%; padding:0; border:0; background:none; text-align:left } .vsl button:hover b { text-decoration:underline }
 .vsl b { display:block; overflow-wrap:anywhere; line-height:1.4; font-size:14px } .vsl small { display:block; font-size:12px; color:var(--mute) } .vsl .num { font-size:20px } .vsl .l .num { color:var(--us) } .vsl .r { text-align:right } .vsl .r .num { color:var(--them) } .vsl .n { text-align:center; color:var(--mute) }
+.chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px } .chips button { min-height:40px; padding:4px 12px; border:1px solid var(--line); border-radius:8px; background:var(--card); font-weight:700; font-size:14px } .chips button[aria-pressed=true] { background:var(--us); border-color:var(--us); color:#fff }
+h4 { margin:24px 0 8px; font-size:15px } .gear { display:grid; grid-template-columns:1fr 1fr; gap:0 16px } .gear ul { list-style:none; margin:0; padding:0; min-width:0 } .gear li { padding:10px 0; border-top:1px solid var(--line) } .gear small { display:block; font-size:12px; color:var(--mute) }
+.gear table { width:100%; border-collapse:collapse; table-layout:fixed; margin-top:4px } .gear th { font-size:12px; font-weight:400; color:var(--mute); padding:0; white-space:nowrap } .gear td { text-align:center; padding:0; font-size:16px }
 .mix { margin:0 0 12px } .pair { display:grid; grid-template-columns:1fr 1fr; gap:0 8px } .pair .key { grid-column:1/-1; margin-bottom:4px } .pair select { min-width:0 } .pair .nm { margin-bottom:16px; min-width:0; overflow-wrap:anywhere; line-height:1.4 } .pair .nm:last-child { text-align:right } .pair small { display:block; color:var(--mute); font-size:12px } .stack { display:grid; gap:12px }
 .key { display:flex; justify-content:space-between; font-weight:700; margin-bottom:12px } .key :first-child { color:var(--us) } .key :last-child { color:var(--them) }
 
@@ -129,7 +132,7 @@ const DAYS = [
   { name: "英雄育成・兵士訓練", use: [["ミスリル", "1個 144,000点"], ["専用装備のパーツ", "1個 8,000点"], ["エナジー石", "1個 4,000点"], ["訓練加速", "1分 30点"], ["兵士訓練", "Lv10 60点・Lv11 75点"]], tip: "前の日に始めた長い訓練を、この日に終わらせる。", eve: "長い訓練を始めて、木曜に終わるようにする。" },
   { name: "力の底上げ", use: [["火晶", "1個 2,000点"], ["残った加速", "1分 30点"], ["領主装備", ""], ["ペットの突破", ""]], tip: "最後の日。土曜19:00の戦闘までに使いきる。", eve: "領主装備の素材をそろえる。" },
 ];
-let S = null, site = null, loaded = false, dayTab = null, rType = "players", rPhase = "overall", rAll = false, rQ = "", rAlly = "", fBoard = "labyrinth", fAll = false, pick = [];
+let S = null, site = null, loaded = false, dayTab = null, rType = "players", rPhase = "overall", rAll = false, rQ = "", rAlly = "", fBoard = "labyrinth", fAll = false, pick = [], HERO = {};
 
 // 準備 月9:00 → 土19:00 戦闘 → 21:00 王城戦 → 日7:00 終了（日本時間）。4週間ごと
 function plan(t = Date.now()) {
@@ -241,7 +244,13 @@ function drawRank() {
 }
 // ---------- 強い人の比較 ----------
 const BOARDS = [["labyrinth", "地底探検 総合"], ["land_of_heroes", "英雄の地"], ["cave_of_monsters", "獣の洞窟"], ["charm_mine", "宝石鉱山"], ["research_center", "地下科学研究所"], ["gear_forge", "装備の鍛冶炉"], ["gaia_heart", "大地の心"],
-  ["chief_gear", "領主装備"], ["chief_charm", "領主宝石"], ["pet_power", "ペット"], ["master_power", "専門家"], ["personal_power", "個人戦力"]];
+  ["hero_equip", "英雄装備"], ["hero_no_equip", "英雄（装備なし）"], ["chief_gear", "領主装備"], ["chief_charm", "領主宝石"], ["pet_power", "ペット"], ["master_power", "専門家"], ["research_power", "研究"], ["troop_power", "兵士"], ["personal_power", "個人戦力"]];
+const DUN = BOARDS.slice(0, 7), isDun = b => DUN.some(([k]) => k === b);
+// ランキングで圏外の項目は、個人のくわしい情報（1日1回）の数字で補う
+const STAT = { hero_equip: "hero_gear_power", hero_no_equip: "hero_power", chief_gear: "chief_gear_power", chief_charm: "chief_charm_power", pet_power: "pet_power", master_power: "expert_power", research_power: "research_power", troop_power: "troop_power" };
+const more = (k, p) => S?.detail?.[k.kid]?.p?.[p.id];
+const score = (k, p, b) => { const d = more(k, p), v = d?.st?.[STAT[b]] ?? (b === "personal_power" ? d?.power : null); return p.s[b] || (has(v) ? [null, Number(v)] : null); };
+const sum = (k, b) => { const l = order(k, b); return l.length ? l.reduce((t, p) => t + p.s[b][1], 0) : null; };
 const val = x => !x ? "圏外" : x[2] ? esc(x[2]) : x[1] >= 1e4 ? jp(x[1]) : int(x[1]);
 const order = (k, b) => (k?.people || []).filter(p => p.s[b]).sort((x, y) => x.s[b][0] - y.s[b][0]);
 const who = p => `<b>${esc(p.n)}</b><small>${esc(p.a || "無所属")}</small>`;
@@ -258,13 +267,26 @@ function drawStrong() {
       ${a && b ? `<div class="bar" aria-hidden="true"><i style="width:${sa[1] / (sa[1] + sb[1]) * 100}%"></i><i></i></div>` : ""}</li>`;
   };
   box.innerHTML = `<h3>${o ? "強い人の比較" : `${esc(site?.kid)}の強い人`}</h3>
-    <select class="find" id="fb" aria-label="比べるもの">${BOARDS.filter(([k]) => order(u, k).length).map(([k, l]) => `<option value="${k}"${k === fBoard ? " selected" : ""}>${l}</option>`).join("")}</select>
+    <div class="chips" role="group" aria-label="比べるもの">${[["labyrinth", "地底探検"], ...BOARDS.slice(7)].filter(([k]) => order(u, k).length).map(([k, l]) => `<button data-b="${k}" aria-pressed="${k === fBoard || k === "labyrinth" && isDun(fBoard)}">${l}</button>`).join("")}</div>
+    ${isDun(fBoard) ? `<select class="find" id="fb" aria-label="地底探検の種類">${DUN.filter(([k]) => order(u, k).length).map(([k, l]) => `<option value="${k}"${k === fBoard ? " selected" : ""}>${l}</option>`).join("")}</select>` : ""}
     ${o ? `<p class="mix">両王国を合わせた上位${mix.length}人のうち、<b>${esc(u.kid)}は${ours}人、${esc(o.kid)}は${mix.length - ours}人</b></p>${key(o.kid)}<ol class="vsl duel">${Array.from({ length: Math.min(n, N) }, (_, i) => row(i)).join("")}</ol><p class="dim">行を押すと、その2人を1対1で比べます。</p>`
       : `<ol class="rank">${A.slice(0, n).map((p, i) => `<li><span class="num n">${i + 1}</span><span>${who(p)}</span><span class="num">${val(p.s[fBoard])}</span></li>`).join("")}</ol><p class="dim">相手が決まると、相手の強い人と並べて比べられます。</p>`}
     ${N > n ? `<button class="btn sub" id="fmore">${N}位まで見る</button>` : ""}`;
-  $("fb").onchange = e => { fBoard = e.target.value; fAll = false; drawStrong(); $("fb").focus(); };
+  box.querySelectorAll("[data-b]").forEach(b => b.onclick = () => { fBoard = b.dataset.b; fAll = false; drawStrong(); box.querySelector(`[data-b="${fBoard}"]`).focus({ preventScroll: true }); });
+  if ($("fb")) $("fb").onchange = e => { fBoard = e.target.value; fAll = false; drawStrong(); $("fb").focus(); };
   if ($("fmore")) $("fmore").onclick = () => { fAll = true; drawStrong(); };
   box.querySelectorAll("[data-i]").forEach(b => b.onclick = () => { pick = [A[b.dataset.i].id, B[b.dataset.i].id]; drawOne(); $("one").scrollIntoView({ block: "start" }); $("pa").focus({ preventScroll: true }); });
+}
+const TR = { infantry: "盾兵", lancer: "槍兵", marksman: "弓兵" }, SLOT = [["Helmet", "頭"], ["Gloves", "手"], ["Armor", "腰"], ["Boots", "足"]];
+function build(K, P) {
+  const D = P.map((p, i) => more(K[i], p));
+  if (!D[0] && !D[1]) return `<p class="dim">兵士と英雄の装備が見られるのは、地底探検の上位50人です。</p>`;
+  const tr = (d, t) => { const x = d?.troops?.find(y => y[0] === t); return x ? `T${esc(x[1] ?? "?")}${x[2] ? ` FC${esc(x[2])}` : ""}` : "–"; };
+  const hero = h => `<li><b>${esc(HERO[h.n.toLowerCase().replace(/[^a-z]/g, "")] || h.n)}</b><small>${[has(h.star) ? `★${h.star}` : "", has(h.ex) ? `専用武器${h.ex}` : ""].filter(Boolean).map(esc).join("　")}</small>
+    <table><tr><td></td>${SLOT.map(([, l]) => `<th scope="col">${l}</th>`).join("")}</tr>${["強化", "錬成"].map((l, i) => `<tr><th scope="row">${l}</th>${SLOT.map(([s]) => `<td class="num">${esc(h.g?.[s]?.[i] ?? "–")}</td>`).join("")}</tr>`).join("")}</table></li>`;
+  return `<h4>兵士のレベル</h4><ul class="duel">${Object.entries(TR).map(([t, l]) => `<li class="t"><span class="num l">${tr(D[0], t)}</span><span>${l}</span><span class="num r">${tr(D[1], t)}</span></li>`).join("")}</ul>
+    <h4>英雄と英雄装備</h4><div class="gear">${D.map(d => d?.heroes?.length ? `<ul>${d.heroes.map(hero).join("")}</ul>` : `<p class="dim">データがありません。</p>`).join("")}</div>
+    <p class="dim">闘技場の防衛に出している英雄だけです。1日1回の更新です。</p>`;
 }
 function drawOne() {
   const box = $("one"), K = [S?.us, S?.opp];
@@ -274,8 +296,8 @@ function drawOne() {
   if (!P[0] || !P[1]) return;
   const sel = i => `<select class="find" id="${i ? "pb" : "pa"}" aria-label="${esc(K[i].kid)}の人">${L[i].map(p => `<option value="${esc(p.id)}"${p === P[i] ? " selected" : ""}>${p.s.labyrinth ? p.s.labyrinth[0] + "位 " : ""}${esc(p.n)}［${esc(p.a || "無所属")}］</option>`).join("")}</select>`;
   box.innerHTML = `<h3>1対1で比べる</h3><div class="pair">${key(K[1].kid)}${sel(0)}${sel(1)}<div class="nm">${who(P[0])}</div><div class="nm">${who(P[1])}</div></div>
-    <ul class="duel">${BOARDS.map(([k, l]) => { const a = P[0].s[k], b = P[1].s[k]; return a || b ? `<li><div class="t"><span class="num l">${val(a)}</span><span>${l}</span><span class="num r">${val(b)}</span></div>${a && b ? `<div class="bar" aria-hidden="true"><i style="width:${a[1] / (a[1] + b[1] || 1) * 100}%"></i><i></i></div>` : ""}</li>` : ""; }).join("")}</ul>
-    <p class="dim">「圏外」は、その項目で王国の上位100人に入っていない人です。名前の前の順位は地底探検です。</p>`;
+    <ul class="duel">${BOARDS.map(([k, l]) => { const a = score(K[0], P[0], k), b = score(K[1], P[1], k); return a || b ? `<li><div class="t"><span class="num l">${val(a)}</span><span>${l}</span><span class="num r">${val(b)}</span></div>${a && b ? `<div class="bar" aria-hidden="true"><i style="width:${a[1] / (a[1] + b[1] || 1) * 100}%"></i><i></i></div>` : ""}</li>` : ""; }).join("")}</ul>
+    <p class="dim">「圏外」は、王国の上位100人に入っていない項目です。名前の前の順位は地底探検です。</p>${build(K, P)}`;
   ["pa", "pb"].forEach((id, i) => $(id).onchange = e => { pick = P.map(p => p.id); pick[i] = e.target.value; drawOne(); $(id).focus(); });
 }
 function drawFoe() {
@@ -286,7 +308,7 @@ function drawFoe() {
   }
   const a = u.state, b = o.state, pr = (o.history || []).find(r => r.days?.some(d => Number(d.state_score))), best = pr && [...pr.days].sort((x, y) => y.state_score - x.state_score)[0];
   $("foe").innerHTML = `<h2>相手の王国 ${esc(k)}</h2><div class="two">${strong}<div class="stack"><div class="card" id="one"></div>
-    <div class="card"><h3>王国の数字</h3>${key(k)}${duel([["7日で動いている人", a.active_7d, b.active_7d, int], ["英雄", a.hero_total, b.hero_total], ["領主装備", a.chief_gear_power, b.chief_gear_power], ["領主宝石", a.chief_charm_power, b.chief_charm_power], ["ペット", a.pet_power, b.pet_power], ["兵士", a.troop_power, b.troop_power], ["総戦力", a.power, b.power]]) || "データがありません。"}<p class="dim">英雄から兵士までは、上位100人の合計です。戦力は兵の数を含むので、戦闘の強さとは一致しません。</p></div></div>
+    <div class="card"><h3>王国の数字</h3>${key(k)}${duel([["7日で動いている人", a.active_7d, b.active_7d, int], ["英雄（装備こみ）", a.hero_total, b.hero_total], ["英雄装備", sum(u, "hero_equip"), sum(o, "hero_equip")], ["領主装備", a.chief_gear_power, b.chief_gear_power], ["領主宝石", a.chief_charm_power, b.chief_charm_power], ["ペット", a.pet_power, b.pet_power], ["専門家", sum(u, "master_power"), sum(o, "master_power")], ["研究", a.research_power, b.research_power], ["兵士", a.troop_power, b.troop_power], ["総戦力", a.power, b.power]]) || "データがありません。"}<p class="dim">英雄から兵士までは、上位100人の合計です。戦力は兵の数を含むので、戦闘の強さとは一致しません。</p></div></div>
     <div class="card"><h3>相手の上位の同盟</h3><ol class="rank">${(o.alliances || []).map((x, i) => `<li><span class="num n">${i + 1}</span><span><b>${esc(x.name || x.abbr)}</b><small>${esc(x.abbr)}${has(x.member_count) ? `　${int(x.member_count)}人` : ""}</small></span><span class="num">${jp(x.score)}</span></li>`).join("")}</ol></div>
     <div class="card"><h3>相手のこれまで</h3>${best ? `<p style="margin:0 0 8px">前回の準備で点がいちばん多かった日は<b>${WD[best.day - 1]}曜（${jp(best.state_score)}）</b>。</p>` : ""}${pastList((o.history || []).slice(0, 4))}</div></div>`;
   drawStrong(); drawOne();
@@ -311,7 +333,8 @@ function draw() {
 }
 async function load() {
   const get = u => fetch(u, { cache: "no-cache" }).then(r => r.ok ? r.json() : null).catch(() => null);
-  const [a, b] = await Promise.all([get("content/site.json"), get("data/svs.json")]);
+  const [a, b, h] = await Promise.all([get("content/site.json"), get("data/svs.json"), get("content/heroes.json")]);
+  if (h) HERO = h;
   if (a) site = a; if (b) S = b; loaded = true; draw();
 }
 load();
