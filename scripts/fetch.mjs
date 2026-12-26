@@ -103,14 +103,14 @@ out.current = opponent || card?.bye ? {
 } : null;
 
 if (live) await part("ランキング", async () => {
-  const r = { season: live.season ?? null, old: !liveNow, at: now, players: {}, alliances: {} };
+  const r = { v: 2, season: live.season ?? null, old: !liveNow, at: now, players: {}, alliances: {} };
   // 終わった回は一度取れば変わらない
-  if (r.old && out.ranks?.old && out.ranks.season === r.season) return "前回のまま";
+  if (r.old && out.ranks?.old && out.ranks.v === r.v && out.ranks.season === r.season) return "前回のまま";
   const phases = ["overall", ...live.days.filter((d) => d.begin_ts && d.begin_ts * 1000 <= Date.now()).map((d) => `day_${d.day}`)];
   for (const type of ["players", "alliances"]) for (const phase of phases) {
-    const j = await api(`/states/${KID}/svs/ranks?type=${type}&phase=${phase}&scope=state&limit=${type === "players" ? 100 : 30}`);
+    const j = await api(`/states/${KID}/svs/ranks?type=${type}&phase=${phase}&scope=state&limit=100`);
     const rows = list(j, ["rows", "ranks", type, "entries", "items"]).filter((x) => x?.score != null && x.rank != null);
-    if (rows.length) r[type][phase] = rows.map((x) => pick(x, type === "players" ? ["rank", "pair_rank", "nick_name", "alliance_abbr", "score"] : ["rank", "pair_rank", "abbr", "name", "score"]));
+    if (rows.length) r[type][phase] = rows.map((x) => pick(x, type === "players" ? ["uid", "rank", "pair_rank", "nick_name", "alliance_abbr", "score"] : ["rank", "pair_rank", "abbr", "name", "score"]));
   }
   if (Object.keys(r.players).length || Object.keys(r.alliances).length) out.ranks = r;
   else if (!r.old) out.ranks = null; // 今回の順位がまだない間、前回のものを今回と見せない
