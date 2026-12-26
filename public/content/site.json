@@ -1,0 +1,8 @@
+{
+  "kid": 3345,
+  "first_prep_monday": "2026-12-28",
+  "cycle_days": 28,
+  "manual_opponent": { "prep_monday": "2026-12-28", "kid": null },
+  "notices": [],
+  "rules": { "opponent": null, "items": [] }
+}

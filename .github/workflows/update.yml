@@ -1,0 +1,64 @@
+name: データ更新とサイト公開
+
+on:
+  schedule:
+    - cron: "37 * * * *"   # 毎時37分（GitHub の都合で遅れたり抜けたりすることがある）
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: update-and-deploy
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 前回のデータを復元
+        uses: actions/cache/restore@v4
+        with:
+          path: public/data
+          key: svs-data-${{ github.run_id }}
+          restore-keys: svs-data-
+      - name: データ取得
+        continue-on-error: true
+        env:
+          WOS_API_KEY: ${{ secrets.WOS_API_KEY }}
+        run: node scripts/fetch.mjs
+      - name: データを保存（キャッシュ）
+        if: hashFiles('public/data/svs.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: public/data
+          key: svs-data-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: 終わった回の順位を保存（コミット）
+        continue-on-error: true
+        run: |
+          if [ -n "$(git status --porcelain history)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add history
+            git commit -m "SvS の結果を記録"
+            git pull --rebase origin main
+            git push
+          fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+      - id: deploy
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>3345 SvS</title>
+<meta name="description" content="王国3345のSvS。準備の点数、今日やること、ランキング、相手の王国。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231D4F91'/%3E%3Cpath d='M20 0l-5 8 5 8-5 8 5 8h5a7 7 0 0 0 7-7V7a7 7 0 0 0-7-7z' fill='%23B23F2B'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;700&family=Zen+Kaku+Gothic+New:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+@property --x { syntax: "<percentage>"; inherits: true; initial-value: 50%; }
+:root { --us:#1D4F91; --us-soft:#E3ECF7; --them:#B23F2B; --them-soft:#F9E7E2; --bg:#F2F5F8; --card:#fff; --ink:#17263A; --mute:#55657A; --line:#D7DFE8; --ok:#1F7250;
+  --num:"Saira Condensed","Arial Narrow",sans-serif; color-scheme:light; }
+*,*::before,*::after { box-sizing:border-box }
+html { scroll-behavior:smooth; scroll-padding-top:64px }
+body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.65 "Zen Kaku Gothic New","Hiragino Sans","Yu Gothic",sans-serif; padding-bottom:env(safe-area-inset-bottom) }
+.wrap { max-width:960px; margin:0 auto; padding:0 16px }
+.num { font-family:var(--num); font-variant-numeric:tabular-nums; font-weight:700 }
+:focus-visible { outline:3px solid #E9A23B; outline-offset:2px }
+button { font:inherit; color:inherit; cursor:pointer }
+
+/* 前線：点の割合で境目が動く */
+.front { position:relative; background:var(--us); color:#fff; --x:50%; transition:--x 1.2s cubic-bezier(.22,1,.36,1); overflow:hidden; padding-top:env(safe-area-inset-top) }
+.front .foe { position:absolute; inset:0; background:var(--them);
+  clip-path:polygon(calc(var(--x) + 12px) 0, calc(var(--x) - 10px) 14%, calc(var(--x) + 9px) 29%, calc(var(--x) - 13px) 45%, calc(var(--x) + 11px) 60%, calc(var(--x) - 8px) 76%, calc(var(--x) + 12px) 89%, calc(var(--x) - 6px) 100%, 100% 100%, 100% 0) }
+.front.tbd .foe { background:#5B6878 }
+.sides { position:relative; display:flex; justify-content:space-between; gap:16px; padding-top:24px; padding-bottom:28px }
+.side:last-child { text-align:right }
+.side h1,.side h2 { margin:0; font:700 clamp(40px,11vw,72px)/1 var(--num) }
+.side p { margin:8px 0 0; font:700 clamp(24px,7vw,40px)/1.1 var(--num) }
+.side small { display:block; font-weight:700; font-size:13px }
+.clock { background:var(--ink); color:#fff }
+.clock .wrap { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:0 16px; padding-top:12px; padding-bottom:12px }
+.clock b { font-size:17px } .clock .num { font-size:28px; line-height:1.2 }
+.clock small { flex-basis:100%; color:#C6D2E0; font-size:13px }
+
+nav { position:sticky; top:0; z-index:5; background:var(--card); border-bottom:1px solid var(--line) }
+nav .wrap { display:flex; padding:0 8px }
+nav a { flex:1; text-align:center; padding:12px 2px; color:var(--ink); font-weight:700; font-size:14px; text-decoration:none; white-space:nowrap }
+nav a:hover { color:var(--us); text-decoration:underline; text-underline-offset:6px }
+
+section { margin-top:32px }
+section > h2 { margin:0 0 12px; font-size:21px; font-weight:900; line-height:1.4 }
+h3 { margin:0 0 8px; font-size:16px }
+.card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px }
+.dim { color:var(--mute); font-size:13px; margin:8px 0 0 }
+
+.tabs { display:flex; gap:4px; margin-bottom:12px }
+.tabs button { flex:1; min-height:44px; padding:4px; border:1px solid var(--line); border-radius:8px; background:var(--card); font-weight:700; line-height:1.25 }
+.tabs button small { display:block; font-weight:400; font-size:12px; color:var(--mute) }
+.tabs button[aria-pressed=true] { background:var(--us); border-color:var(--us); color:#fff }
+.tabs button[aria-pressed=true] small { color:#fff }
+.tabs.fit button { flex:0 1 96px }
+
+.plan h3 { font-size:22px; font-weight:900; margin:0 }
+.plan ul { list-style:none; margin:16px 0; padding:0; display:grid; gap:8px }
+.plan li { display:flex; justify-content:space-between; align-items:center; gap:12px; background:var(--us-soft); border-radius:8px; padding:10px 14px; font-weight:700 }
+.plan li span { font-size:13px; font-weight:400; text-align:right }
+.plan dl { display:grid; gap:12px; margin:0 0 16px } .plan dt { font-weight:700; font-size:13px; color:var(--us) } .plan dd { margin:0 }
+.btn { min-height:48px; width:100%; border:0; border-radius:8px; background:var(--us); color:#fff; font-weight:700; padding:0 20px }
+.btn:hover { background:#163F75 }
+.btn.sub { background:var(--card); color:var(--us); border:1px solid var(--line); margin-top:12px }
+.btn.sub:hover { background:var(--us-soft) }
+
+.duel { display:grid; gap:14px; margin:0; padding:0; list-style:none }
+.duel .t { display:flex; justify-content:space-between; align-items:baseline; gap:8px; font-size:14px }
+.duel .t .num { font-size:20px; flex:1 } .duel .t .num:last-child { text-align:right }
+.duel .t .l { color:var(--us) } .duel .t .r { color:var(--them) }
+.duel .bar { display:flex; gap:2px; height:10px; margin-top:4px } .duel .bar i { background:var(--us); border-radius:3px 0 0 3px } .duel .bar i + i { background:var(--them); flex:1; border-radius:0 3px 3px 0 }
+.key { display:flex; justify-content:space-between; font-weight:700; margin-bottom:12px } .key :first-child { color:var(--us) } .key :last-child { color:var(--them) }
+
+.rank { list-style:none; margin:0; padding:0 }
+.rank li { display:grid; grid-template-columns:36px 1fr auto; align-items:center; gap:8px; padding:10px 0; border-bottom:1px solid var(--line) }
+.rank li:last-child { border:0 } .rank .num { font-size:20px } .rank .n { color:var(--mute) }
+.rank b { overflow-wrap:anywhere } .rank small { display:block; color:var(--mute); font-size:12px }
+.find { width:100%; min-height:44px; padding:0 14px; border:1px solid var(--line); border-radius:8px; font:inherit; font-size:16px; background:var(--card); color:inherit; margin-bottom:12px }
+.two { display:grid; gap:12px } @media (min-width:760px) { .two { grid-template-columns:1fr 1fr } .btn { width:auto } }
+
+.past li { grid-template-columns:62px 1fr auto }
+.res { display:inline-block; font-size:12px; font-weight:700; padding:2px 8px; border-radius:4px; background:var(--them-soft); color:#8E2F1E; white-space:nowrap } .res.ok { background:#E0F1EA; color:var(--ok) }
+.past .rs { display:grid; gap:4px; justify-items:end }
+footer { margin-top:48px; border-top:1px solid var(--line); padding:20px 0 32px; color:var(--mute); font-size:13px } footer p { margin:0 0 8px } summary { cursor:pointer; font-weight:700; padding:8px 0 }
+@media (prefers-reduced-motion:reduce) { html { scroll-behavior:auto } .front { transition:none } }
+</style>
+</head>
+<body>
+<header>
+  <div class="front tbd" id="front"><div class="foe"></div><div class="wrap sides" id="sides"></div></div>
+  <div class="clock"><div class="wrap" id="clock"></div></div>
+</header>
+<nav aria-label="ページ内"><div class="wrap"><a href="#today">やること</a><a href="#score">点数</a><a href="#rank">順位</a><a href="#foe">相手</a><a href="#past">戦績</a></div></nav>
+<main class="wrap">
+  <div id="notice"></div>
+  <section id="today"></section>
+  <section id="score"></section>
+  <section id="rank"></section>
+  <section id="foe"></section>
+  <section id="past"></section>
+</main>
+<footer><div class="wrap">
+  <p id="upd"></p>
+  <details><summary>データと点数の出典</summary>
+    <p>点数・順位・王国の数字: Whiteout Stats。ゲーム内の表示より遅れます。</p>
+    <p>日ごとのテーマと点数の目安: altema.jp、outof.games、bluestacks.com、mone.gg、appmatch.jp、buffget.com（2026年12月22日確認）。ゲームの更新で変わることがあります。</p></details>
+  <p>非公式のファンサイトです。Century Games Pte. Ltd. とは関係ありません。ゲームの名称などの権利は各権利者にあります。</p>
+</div></footer>
+<script>
+const $ = id => document.getElementById(id), H = 36e5, D = 864e5;
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const int = n => Number(n).toLocaleString("ja-JP");
+const jp = n => { n = Number(n); const a = Math.abs(n); return a >= 1e8 ? (n / 1e8).toFixed(a >= 1e11 ? 0 : a >= 1e10 ? 1 : 2) + "億" : a >= 1e4 ? (a >= 1e7 ? int(Math.round(n / 1e4)) : (n / 1e4).toFixed(1)) + "万" : int(n); };
+const has = v => v != null && v !== "" && !isNaN(v);
+const jst = t => new Date(+t + 9 * H), md = t => `${jst(t).getUTCMonth() + 1}/${jst(t).getUTCDate()}`, wd = t => "日月火水木金土"[jst(t).getUTCDay()];
+const hm = t => jst(t).toISOString().slice(11, 16);
+const WD = ["月", "火", "水", "木", "金"];
+const DAYS = [
+  { name: "都市建設", use: [["建築加速", "1分 30点"], ["火晶", "1個 2,000点"]], tip: "長い建築を先に始めておき、9:00を過ぎてから加速で終わらせる。", eve: "長い建築を始められるよう、資源と火晶をそろえる。" },
+  { name: "基本スキルアップ", use: [["研究加速", "1分 30点"], ["英雄の欠片", ""], ["ラッキールーレット", ""], ["専門家", ""]], tip: "欠片とルーレットは、この日まで使わない。", eve: "長い研究を用意しておく。" },
+  { name: "獣の狩り", use: [["領主体力", "討伐ごとに点"], ["氷原の巨獣・野獣", "討伐ごとに点"], ["ペット洗練", ""]], tip: "体力が続くかぎり狩る。巨獣の集結に入る。", eve: "体力を使わずにためる。" },
+  { name: "英雄育成・兵士訓練", use: [["ミスリル", "1個 144,000点"], ["専用装備のパーツ", "1個 8,000点"], ["エナジー石", "1個 4,000点"], ["訓練加速", "1分 30点"], ["兵士訓練", "Lv10 60点・Lv11 75点"]], tip: "前の日に始めた長い訓練を、この日に終わらせる。", eve: "長い訓練を始めて、木曜に終わるようにする。" },
+  { name: "力の底上げ", use: [["火晶", "1個 2,000点"], ["残った加速", "1分 30点"], ["領主装備", ""], ["ペットの突破", ""]], tip: "最後の日。土曜19:00の戦闘までに使いきる。", eve: "領主装備の素材をそろえる。" },
+];
+let S = null, site = null, loaded = false, dayTab = null, rType = "players", rPhase = "overall", rAll = false, rQ = "";
+
+// 準備 月9:00 → 土19:00 戦闘 → 21:00 王城戦 → 日7:00 終了（日本時間）。4週間ごと
+function plan(t = Date.now()) {
+  let s = Date.parse((site?.first_prep_monday || "2026-12-28") + "T00:00:00Z");
+  const step = (site?.cycle_days || 28) * D;
+  while (s + 5 * D + 22 * H <= t) s += step;
+  const battle = s + 5 * D + 10 * H, castle = battle + 2 * H, end = battle + 12 * H;
+  const i = t >= s && t < battle ? Math.min(4, Math.floor((t - s) / D)) : -1;
+  return { s, battle, castle, end, i, dayEnd: i < 0 ? null : i < 4 ? s + (i + 1) * D : battle };
+}
+function left(ms) { const m = Math.max(0, Math.floor(ms / 6e4)), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60); return d ? `${d}日${h}時間` : h ? `${h}時間${m % 60}分` : `${m % 60}分`; }
+
+function drawClock() {
+  const t = Date.now(), p = plan(t);
+  const [a, to, sub] = t < p.s ? ["準備が始まるまで", p.s, `準備 ${md(p.s)}（${wd(p.s)}）9:00　戦闘 ${md(p.battle)}（${wd(p.battle)}）19:00`]
+    : p.i >= 0 ? [`${p.i + 1}日目 ${DAYS[p.i].name}　あと`, p.dayEnd, `戦闘 ${md(p.battle)}（${wd(p.battle)}）19:00　王城戦 21:00`]
+    : t < p.castle ? ["戦闘中　王城戦まで", p.castle, `王城戦 21:00　戦闘の終わり ${md(p.end)} 7:00`]
+    : ["戦闘中　終わりまで", p.end, `戦闘の終わり ${md(p.end)}（${wd(p.end)}）7:00`];
+  $("clock").innerHTML = `<b>${a}</b><span class="num">${left(to - t)}</span><small>${sub}（日本時間）</small>`;
+}
+function drawFront() {
+  const c = S?.current, u = Number(c?.us), t = Number(c?.them), ok = has(c?.us) && has(c?.them) && u + t > 0;
+  const kid = site?.kid || 3345, pct = ok ? u / (u + t) * 100 : 50;
+  $("front").classList.toggle("tbd", !c?.opponent);
+  $("sides").innerHTML = `<div class="side"><small>王国</small><h1>${esc(kid)}</h1>${ok ? `<p>${jp(u)}</p><small>${pct.toFixed(0)}%</small>` : ""}</div>
+    <div class="side"><small>${c?.opponent ? "相手" : c?.bye ? "今回は" : "相手は"}</small><h2>${c?.opponent ? esc(c.opponent) : c?.bye ? "なし" : "未定"}</h2>${ok ? `<p>${jp(t)}</p><small>${(100 - pct).toFixed(0)}%</small>` : ""}</div>`;
+  // 文字が入るよう、見た目の境目は35〜65%まで
+  requestAnimationFrame(() => $("front").style.setProperty("--x", Math.min(65, Math.max(35, pct)) + "%"));
+}
+function duel(rows, fmt = jp) {
+  rows = rows.filter(([, a, b]) => has(a) && has(b) && Number(a) + Number(b) > 0);
+  return rows.length ? `<ul class="duel">${rows.map(([l, a, b, f = fmt]) => `<li><div class="t"><span class="num l">${f(a)}</span><span>${l}</span><span class="num r">${f(b)}</span></div><div class="bar" aria-hidden="true"><i style="width:${a / (Number(a) + Number(b)) * 100}%"></i><i></i></div></li>`).join("")}</ul>` : "";
+}
+const key = o => `<div class="key"><span>${esc(site?.kid)}</span><span>${esc(o ?? "相手")}</span></div>`;
+const last = () => (S?.history || []).find(r => !r.pending);
+// 記録の時刻が日曜のことがあるので、戦闘日の土曜にそろえる
+const when = r => { let t = r.ts ? r.ts * 1000 : Date.parse(r.date); if (jst(t).getUTCDay() === 0) t -= D; return t; };
+const badge = r => [r.prep === "won" ? ["準備 勝ち", 1] : r.prep === "lost" ? ["準備 負け"] : 0, { won: ["王城 勝ち", 1], held: ["王城 防衛", 1], lost: ["王城 負け"] }[r.castle]].filter(Boolean).map(([t, o]) => `<span class="res${o ? " ok" : ""}">${t}</span>`).join(" ");
+
+function drawToday() {
+  const p = plan(), i = dayTab ?? Math.max(0, p.i), d = DAYS[i], at = p.s + i * D;
+  $("today").innerHTML = `<h2>${p.i >= 0 && i === p.i ? "今日やること" : "日ごとのやること"}</h2>
+    <div class="tabs" role="group" aria-label="日を選ぶ">${WD.map((w, k) => `<button data-d="${k}" aria-pressed="${k === i}">${w}<small>${k === p.i ? "今日" : md(p.s + k * D)}</small></button>`).join("")}</div>
+    <div class="card plan"><h3>${d.name}</h3><p class="dim" style="margin-top:0">${i + 1}日目　${md(at)} 9:00から${i < 4 ? "24時間" : "土曜19:00まで"}</p>
+    <ul>${d.use.map(([n, s]) => `<li>${n}${s ? `<span>${s}</span>` : ""}</li>`).join("")}</ul>
+    <dl><div><dt>コツ</dt><dd>${d.tip}</dd></div><div><dt>前の日までに</dt><dd>${d.eve}</dd></div></dl>
+    <button class="btn" id="copy">チャット用にコピー</button></div>`;
+  $("today").querySelectorAll("[data-d]").forEach(b => b.onclick = () => { dayTab = +b.dataset.d; drawToday(); $("today").querySelector(`[data-d="${dayTab}"]`).focus(); });
+  $("copy").onclick = async e => {
+    const b = e.currentTarget, text = `【SvS ${i + 1}日目 ${WD[i]}曜 ${d.name}】\n${d.use.map(([n, s]) => `・${n}${s ? `（${s}）` : ""}`).join("\n")}\n${d.tip}`;
+    try { await navigator.clipboard.writeText(text); b.textContent = "コピーしました"; }
+    catch { b.outerHTML = `<textarea class="find" rows="7" readonly aria-label="チャット用の文">${esc(text)}</textarea><p class="dim">長押しでコピーしてください。</p>`; return; }
+    setTimeout(() => { if (b.isConnected) b.textContent = "チャット用にコピー"; }, 2000);
+  };
+}
+function drawScore() {
+  const c = S?.current, cur = c && (c.days || []).some(d => has(d.state_score) && (Number(d.state_score) || Number(d.opponent_score)));
+  const r = cur ? c : last();
+  const total = r && (cur ? has(c.us) ? [c.us, c.them] : null : has(r.prep_score) ? [r.prep_score, r.opponent_prep_score] : null);
+  const body = r ? duel([...(total ? [["<b>合計</b>", ...total]] : []), ...(r.days || []).map(d => [`${WD[d.day - 1] ?? ""}曜${cur && d.end_ts && d.end_ts * 1000 > Date.now() ? "（途中）" : ""}`, d.state_score, d.opponent_score])]) : "";
+  $("score").innerHTML = `<h2>${cur ? "準備の点数" : r ? "前回の準備の点数" : "準備の点数"}</h2>
+    <div class="card">${body ? key(r.opponent) + body + (cur ? "" : `<p class="dim">${md(when(r))}の対戦　${badge(r)}</p>`) : `点数は、準備期間が始まるとここに出ます。`}</div>
+    ${cur || !body ? "" : `<p class="dim">今回の点数は、準備期間が始まるとここに出ます。</p>`}`;
+}
+function drawRank() {
+  const R = S?.ranks, ph = ["overall", ...WD.map((_, i) => `day_${i + 1}`)].filter(p => R?.players?.[p] || R?.alliances?.[p]);
+  if (!ph.length) { $("rank").innerHTML = `<h2>準備の順位</h2><div class="card">順位は、準備期間が始まるとここに出ます。</div>`; return; }
+  if (!ph.includes(rPhase)) rPhase = ph[0];
+  $("rank").innerHTML = `<h2>${R.old ? "前回の準備の順位" : "準備の順位"}</h2>
+    <div class="tabs fit" role="group" aria-label="種類">${[["players", "個人"], ["alliances", "同盟"]].map(([k, l]) => `<button data-t="${k}" aria-pressed="${k === rType}">${l}</button>`).join("")}</div>
+    <div class="tabs" role="group" aria-label="期間">${ph.map(p => `<button data-p="${p}" aria-pressed="${p === rPhase}">${p === "overall" ? "合計" : WD[p.slice(4) - 1]}</button>`).join("")}</div>
+    <input class="find" type="search" id="q" placeholder="名前・同盟で探す" aria-label="名前・同盟で探す" value="${esc(rQ)}"><div class="card" id="rows"></div>`;
+  const rows = () => {
+    const q = rQ.trim().toLowerCase(), all = (R[rType]?.[rPhase] || []).filter(r => !q || `${r.nick_name ?? ""} ${r.alliance_abbr ?? ""} ${r.abbr ?? ""} ${r.name ?? ""}`.toLowerCase().includes(q)), cut = rAll || q ? all : all.slice(0, 10);
+    $("rows").innerHTML = cut.length ? `<ol class="rank">${cut.map(r => `<li><span class="num n">${esc(r.rank)}</span><span><b>${esc(r.nick_name ?? r.name)}</b><small>${esc(r.alliance_abbr ?? r.abbr ?? "")}${r.pair_rank ? `　両王国で${esc(r.pair_rank)}位` : ""}</small></span><span class="num">${jp(r.score)}</span></li>`).join("")}</ol>${all.length > cut.length ? `<button class="btn sub" id="more">${all.length}件すべて見る</button>` : ""}`
+      : q ? "見つかりません。載るのは上位だけです。" : "この日の順位はまだありません。";
+    if ($("more")) $("more").onclick = () => { rAll = true; rows(); };
+  };
+  rows();
+  $("q").oninput = e => { rQ = e.target.value; rows(); };
+  $("rank").querySelectorAll(".tabs button").forEach(b => b.onclick = () => { if (b.dataset.t) rType = b.dataset.t; else rPhase = b.dataset.p; rAll = false; const sel = b.dataset.t ? `[data-t="${b.dataset.t}"]` : `[data-p="${b.dataset.p}"]`; drawRank(); $("rank").querySelector(sel).focus(); });
+}
+function drawFoe() {
+  const o = S?.opp, k = S?.current?.opponent, u = S?.us;
+  if (!k) { $("foe").innerHTML = `<h2>相手の王国</h2><div class="card">${S?.current?.bye ? "今回は対戦相手がいません。" : "相手が決まると、ここに両王国の比較が出ます。組み合わせは準備期間の前の土日です。"}</div>`; return; }
+  if (!o || !u) { $("foe").innerHTML = `<h2>相手の王国 ${esc(k)}</h2><div class="card">相手のデータは、次の更新で入ります。</div>`; return; }
+  const a = u.state, b = o.state, pr = (o.history || []).find(r => r.days?.some(d => Number(d.state_score))), best = pr && [...pr.days].sort((x, y) => y.state_score - x.state_score)[0];
+  $("foe").innerHTML = `<h2>相手の王国 ${esc(k)}</h2><div class="two">
+    <div class="card"><h3>地底探検の順位ごとの点</h3>${key(k)}${duel([1, 3, 5, 10, 20, 50].map(n => [`${n}位の人`, u.labyrinth?.[n - 1], o.labyrinth?.[n - 1]]), int) || "データがありません。"}</div>
+    <div class="card"><h3>王国の数字</h3>${key(k)}${duel([["7日で動いている人", a.active_7d, b.active_7d, int], ["英雄", a.hero_total, b.hero_total], ["領主装備", a.chief_gear_power, b.chief_gear_power], ["領主宝石", a.chief_charm_power, b.chief_charm_power], ["ペット", a.pet_power, b.pet_power], ["兵士", a.troop_power, b.troop_power], ["総戦力", a.power, b.power]]) || "データがありません。"}</div>
+    <div class="card"><h3>相手の上位の同盟</h3><ol class="rank">${(o.alliances || []).map((x, i) => `<li><span class="num n">${i + 1}</span><span><b>${esc(x.name || x.abbr)}</b><small>${esc(x.abbr)}${has(x.member_count) ? `　${int(x.member_count)}人` : ""}</small></span><span class="num">${jp(x.score)}</span></li>`).join("")}</ol></div>
+    <div class="card"><h3>相手のこれまで</h3>${best ? `<p style="margin:0 0 8px">前回の準備で点がいちばん多かった日は<b>${WD[best.day - 1]}曜（${jp(best.state_score)}）</b>。</p>` : ""}${pastList((o.history || []).slice(0, 4))}</div></div>
+    <p class="dim">英雄から兵士までは、上位100人の合計です。戦力は兵の数を含むので、戦闘の強さとは一致しません。</p>`;
+}
+const pastList = l => l.length ? `<ol class="rank past">${l.map(r => `<li><span class="num">${md(when(r))}</span><span><b>対 ${esc(r.opponent ?? "?")}</b>${has(r.prep_score) ? `<small>準備 ${jp(r.prep_score)} 対 ${jp(r.opponent_prep_score)}</small>` : ""}</span><span class="rs">${badge(r) || "–"}</span></li>`).join("")}</ol>` : "記録がありません。";
+function drawPast() {
+  const t = S?.totals, l = (S?.history || []).filter(r => !r.pending).slice(0, 10);
+  $("past").innerHTML = `<h2>これまでの戦績</h2><div class="card">${pastList(l)}</div>${has(t?.prep_won) ? `<p class="dim">記録のある回の合計: 準備 ${int(t.prep_won)}勝${int(t.prep_lost)}敗、王城 勝ち${int(t.castle_won)}・防衛${int(t.castle_held)}・負け${int(t.castle_lost)}</p>` : ""}`;
+}
+function drawNotice() {
+  const n = site?.notices || [], r = site?.rules, show = r?.items?.length && (!r.opponent || Number(r.opponent) === Number(S?.current?.opponent));
+  $("notice").innerHTML = (n.length ? `<section><h2>お知らせ</h2><div class="card">${n.map(x => `<p style="margin:0 0 8px"><b class="num">${esc(x.date ? md(Date.parse(x.date)) : "")}</b> ${esc(x.text)}</p>`).join("")}</div></section>` : "")
+    + (show ? `<section><h2>相手との取り決め</h2><div class="card"><ul style="margin:0;padding-left:20px">${r.items.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div></section>` : "");
+}
+function draw() {
+  drawClock(); drawFront(); drawNotice(); drawToday(); drawScore();
+  if (document.activeElement?.id !== "q") drawRank();
+  drawFoe(); drawPast();
+  $("upd").textContent = S?.updated_at ? `データ更新 ${md(Date.parse(S.updated_at))} ${hm(Date.parse(S.updated_at))}（日本時間）。1時間ごとの予定です。` : loaded ? "データはまだ読み込めていません。少し時間をおいて開き直してください。" : "";
+}
+async function load() {
+  const get = u => fetch(u, { cache: "no-cache" }).then(r => r.ok ? r.json() : null).catch(() => null);
+  const [a, b] = await Promise.all([get("content/site.json"), get("data/svs.json")]);
+  if (a) site = a; if (b) S = b; loaded = true; draw();
+}
+load();
+let day = plan().i;
+setInterval(() => { drawClock(); if (plan().i !== day) { day = plan().i; draw(); } }, 30000);
+setInterval(() => { if (!document.hidden) load(); }, 5 * 6e4);
+</script>
+</body>
+</html>
