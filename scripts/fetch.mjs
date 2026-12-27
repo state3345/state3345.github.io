@@ -101,6 +101,16 @@ async function details(k) {
   return p;
 }
 
+const rankRows = (j, type) => list(j, ["rows", "ranks", type, "entries", "items"]).filter((x) => x?.score != null && x.rank != null)
+  .map((x) => pick(x, type === "players" ? ["uid", "rank", "pair_rank", "nick_name", "alliance_abbr", "score"] : ["rank", "pair_rank", "abbr", "name", "score"]));
+const rankPath = (kid, type, phase) => `/states/${kid}/svs/ranks?type=${type}&phase=${phase}&scope=state&limit=100`;
+async function fillRanks(r, kid, phases) {
+  for (const type of ["players", "alliances"]) for (const phase of phases) {
+    const rows = rankRows(await api(rankPath(kid, type, phase)), type);
+    if (rows.length) r[type][phase] = rows;
+  }
+}
+
 let out = {};
 try { out = JSON.parse(await fs.readFile(FILE, "utf8")) || {}; } catch {}
 if (out.kid !== KID) out = {};
@@ -156,11 +166,7 @@ if (live) await part("ランキング", async () => {
   // 終わった回は一度取れば変わらない
   if (r.old && out.ranks?.old && out.ranks.v === r.v && out.ranks.season === r.season) return "前回のまま";
   const phases = ["overall", ...live.days.filter((d) => d.begin_ts && d.begin_ts * 1000 <= Date.now()).map((d) => `day_${d.day}`)];
-  for (const type of ["players", "alliances"]) for (const phase of phases) {
-    const j = await api(`/states/${KID}/svs/ranks?type=${type}&phase=${phase}&scope=state&limit=100`);
-    const rows = list(j, ["rows", "ranks", type, "entries", "items"]).filter((x) => x?.score != null && x.rank != null);
-    if (rows.length) r[type][phase] = rows.map((x) => pick(x, type === "players" ? ["uid", "rank", "pair_rank", "nick_name", "alliance_abbr", "score"] : ["rank", "pair_rank", "abbr", "name", "score"]));
-  }
+  await fillRanks(r, KID, phases);
   if (Object.keys(r.players).length || Object.keys(r.alliances).length) out.ranks = r;
   else if (!r.old) out.ranks = null; // 今回の順位がまだない間、前回のものを今回と見せない
   return `${Object.keys(r.players).length + Object.keys(r.alliances).length} 種類${r.old ? "（前回）" : ""}`;
@@ -172,6 +178,23 @@ if (opponent && opponent !== KID) await part(`相手 ${opponent}`, async () => {
   out.opp = { ...k, history: histRows(h).filter((r) => !r.pending).slice(0, 8), totals: pick(h, TOTALS) };
 });
 if (out.opp && out.opp.kid !== opponent) delete out.opp;
+// 相手の前回の準備の順位。準備が始まると今回のものに替わるので、始まる前に取って history/ にも残す
+const prev = out.opp?.history?.[0]?.season;
+if (out.oppPrev && (out.oppPrev.kid !== opponent || out.oppPrev.season !== prev)) delete out.oppPrev;
+if (opponent && prev != null && !out.oppPrev) await part(`相手 ${opponent} の前回の順位`, async () => {
+  const f = path.join(ROOT, "history", `season-${Number(prev)}-${opponent}.json`);
+  try { out.oppPrev = JSON.parse(await fs.readFile(f, "utf8")); return "保存したものを使用"; } catch {}
+  if (Date.now() >= monday) return "準備が始まったので取れません";
+  const j = await api(rankPath(opponent, "players", "overall"));
+  const n = rankRows(j, "players").length;
+  if (!n || (j.season != null && Number(j.season) !== Number(prev))) return `なし（${n} 件、シーズン ${j?.season ?? "不明"}、項目 ${Object.keys(j ?? {}).join(",")}）`;
+  const r = { kid: opponent, season: prev, old: true, at: now, players: {}, alliances: {} };
+  await fillRanks(r, opponent, ["overall", "day_1", "day_2", "day_3", "day_4", "day_5"]);
+  out.oppPrev = r;
+  await fs.mkdir(path.dirname(f), { recursive: true });
+  await fs.writeFile(f, JSON.stringify(r));
+  return `個人 ${n} 人`;
+});
 
 const jstDay = new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
 out.detail ??= {};

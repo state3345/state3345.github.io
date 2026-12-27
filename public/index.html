@@ -133,7 +133,7 @@ const DAYS = [
   { name: "英雄育成・兵士訓練", use: [["ミスリル", "1個 144,000点"], ["専用装備のパーツ", "1個 8,000点"], ["エナジー石", "1個 4,000点"], ["訓練加速", "1分 30点"], ["兵士訓練", "Lv10 60点・Lv11 75点"]], tip: "前の日に始めた長い訓練を、この日に終わらせる。", eve: "長い訓練を始めて、木曜に終わるようにする。" },
   { name: "力の底上げ", use: [["火晶", "1個 2,000点"], ["残った加速", "1分 30点"], ["領主装備", ""], ["ペットの突破", ""]], tip: "最後の日。土曜19:00の戦闘までに使いきる。", eve: "領主装備の素材をそろえる。" },
 ];
-let S = null, site = null, loaded = false, dayTab = null, rType = "players", rPhase = "overall", rAll = false, rQ = "", rAlly = "", fBoard = "labyrinth", fAll = false, pick = [], HERO = {};
+let S = null, site = null, loaded = false, dayTab = null, fBoard = "labyrinth", fAll = false, pick = [], HERO = {};
 
 // 準備 月9:00 → 土19:00 戦闘 → 21:00 王城戦 → 日7:00 終了（日本時間）。4週間ごと
 function plan(t = Date.now()) {
@@ -208,40 +208,61 @@ function refRows(R) {
   }));
   return [...m.values()].sort((a, b) => b.score - a.score);
 }
-function drawRank() {
-  const R = S?.ranks, ph = ["overall", ...WD.map((_, i) => `day_${i + 1}`)].filter(p => R?.players?.[p] || R?.alliances?.[p]);
-  if (!ph.length) { $("rank").innerHTML = `<h2>準備の順位</h2><div class="card">順位は、準備期間が始まるとここに出ます。</div>`; return; }
-  if (!ph.includes(rPhase)) rPhase = ph[0];
-  const solo = rType === "players", top = R[rType]?.[rPhase] || [], base = solo && rPhase === "overall" ? [...top, ...refRows(R)] : top, cnt = {};
+const phasesOf = R => ["overall", ...WD.map((_, i) => `day_${i + 1}`)].filter(p => R?.players?.[p] || R?.alliances?.[p]);
+const view = (box, x) => ({ box, x, type: "players", phase: "overall", all: false, q: "", ally: "" });
+const mine = view("rank", ""), foes = view("orank", "o");
+// 順位の表。v は表示の状態（自分の王国と、相手の前回とで使い回す）
+function rankView(v) {
+  const R = v.R, kid = v.kid, ID = n => v.x + n, ph = phasesOf(R);
+  if (!ph.includes(v.phase)) v.phase = ph[0];
+  const solo = v.type === "players", top = R[v.type]?.[v.phase] || [], base = solo && v.phase === "overall" ? [...top, ...refRows(R)] : top, cnt = {};
   if (solo) base.forEach(r => cnt[ally(r)] = (cnt[ally(r)] || 0) + 1);
-  if (rAlly && !(rAlly in cnt)) cnt[rAlly] = 0;
-  $("rank").innerHTML = `<h2>${R.old ? "前回の準備の順位" : "準備の順位"}</h2>
-    <div class="tabs fit" role="group" aria-label="種類">${[["players", "個人"], ["alliances", "同盟"]].map(([k, l]) => `<button data-t="${k}" aria-pressed="${k === rType}">${l}</button>`).join("")}</div>
-    <div class="tabs" role="group" aria-label="期間">${ph.map(p => `<button data-p="${p}" aria-pressed="${p === rPhase}">${p === "overall" ? "合計" : WD[p.slice(4) - 1]}</button>`).join("")}</div>
-    <div class="pickers">${solo ? `<select class="find" id="ally" aria-label="同盟で絞り込む"><option value="">すべての同盟</option>${Object.entries(cnt).sort((x, y) => y[1] - x[1]).map(([k, n]) => `<option value="${esc(k)}"${k === rAlly ? " selected" : ""}>${esc(k)}（${n}人）</option>`).join("")}</select>` : ""}
-    <input class="find" type="search" id="q" placeholder="名前で探す" aria-label="名前で探す" value="${esc(rQ)}"></div><div class="card" id="rows"></div>${solo ? `<p class="dim">ゲーム内の順位は、両王国を合わせた上位100人までです。${esc(site?.kid)}からは${top.length}人が入っています。${base.length > top.length ? `参考の${base.length - top.length}人は、日ごとの上位に載った日の点だけを足したものです。` : ""}ここにいない人も、点を取っていることがあります。</p>` : ""}`;
+  if (v.ally && !(v.ally in cnt)) cnt[v.ally] = 0;
+  $(v.box).innerHTML = `${v.title}
+    <div class="tabs fit" role="group" aria-label="種類">${[["players", "個人"], ["alliances", "同盟"]].map(([k, l]) => `<button data-t="${k}" aria-pressed="${k === v.type}">${l}</button>`).join("")}</div>
+    <div class="tabs" role="group" aria-label="期間">${ph.map(p => `<button data-p="${p}" aria-pressed="${p === v.phase}">${p === "overall" ? "合計" : WD[p.slice(4) - 1]}</button>`).join("")}</div>
+    <div class="pickers">${solo ? `<select class="find" id="${ID("ally")}" aria-label="同盟で絞り込む"><option value="">すべての同盟</option>${Object.entries(cnt).sort((x, y) => y[1] - x[1]).map(([k, n]) => `<option value="${esc(k)}"${k === v.ally ? " selected" : ""}>${esc(k)}（${n}人）</option>`).join("")}</select>` : ""}
+    <input class="find" type="search" id="${ID("q")}" placeholder="名前で探す" aria-label="名前で探す" value="${esc(v.q)}"></div><div class="card" id="${ID("rows")}"></div>${solo ? `<p class="dim">ゲーム内の順位は、両王国を合わせた上位100人までです。${esc(kid)}からは${top.length}人が入っています。${base.length > top.length ? `参考の${base.length - top.length}人は、日ごとの上位に載った日の点だけを足したものです。` : ""}ここにいない人も、点を取っていることがあります。</p>` : ""}`;
   const rows = () => {
-    const q = rQ.trim().toLowerCase(), on = solo && rAlly, unit = solo ? "人" : "同盟";
+    const q = v.q.trim().toLowerCase(), on = solo && v.ally, unit = solo ? "人" : "同盟";
     // 絞り込み中は、左の番号を同盟の中の順番にする
-    const all = base.filter(r => !on || ally(r) === rAlly).map((r, i) => ({ ...r, no: r.ref ? "–" : on ? i + 1 : r.rank }))
+    const all = base.filter(r => !on || ally(r) === v.ally).map((r, i) => ({ ...r, no: r.ref ? "–" : on ? i + 1 : r.rank }))
       .filter(r => !q || `${r.nick_name ?? ""} ${r.abbr ?? ""} ${r.name ?? ""}`.toLowerCase().includes(q));
-    const cut = rAll || q || on ? all : all.slice(0, 10);
+    const cut = v.all || q || on ? all : all.slice(0, 10);
     const sub = r => [on ? "" : solo ? ally(r) : r.abbr, r.ref ? `${r.ds.join("・")}の点だけ` : on ? `王国で${r.rank}位` : "", r.pair_rank ? `両王国で${r.pair_rank}位` : ""].filter(Boolean).join("　");
     const label = `表示中の${cut.length}${unit}をコピー`;
-    $("rows").innerHTML = cut.length ? `<button class="btn" id="rcopy">${label}</button><ol class="rank">${cut.map((r, i) => `${r.ref && !cut[i - 1]?.ref ? `<li class="refh">参考：合計の上位に入っていない人</li>` : ""}<li><span class="num n">${esc(r.no)}</span><span><b>${esc(r.nick_name ?? r.name)}</b><small>${esc(sub(r))}</small></span><span class="num">${jp(r.score)}${r.ref ? "<small>以上</small>" : ""}</span></li>`).join("")}</ol>${all.length > cut.length ? `<button class="btn sub" id="more">${all.length}${unit}すべて見る</button>` : ""}`
-      : q ? "見つかりません。載るのは上位だけです。" : on ? `${esc(rAlly)}の人は、この日の上位にいません。` : "この日の順位はまだありません。";
-    if ($("more")) $("more").onclick = () => { rAll = true; rows(); };
-    if ($("rcopy")) $("rcopy").onclick = e => {
-      const t = Date.parse(R.at), phase = rPhase === "overall" ? "合計" : `${WD[rPhase.slice(4) - 1]}曜`;
-      const head = `【${R.old ? "前回の" : ""}SvS準備 ${phase} ${on ? rAlly + "の個人" : solo ? "個人" : "同盟"}順位】${R.old || !t ? "" : `${md(t)} ${hm(t)}時点`}`;
+    $(ID("rows")).innerHTML = cut.length ? `<button class="btn" id="${ID("rcopy")}">${label}</button><ol class="rank">${cut.map((r, i) => `${r.ref && !cut[i - 1]?.ref ? `<li class="refh">参考：合計の上位に入っていない人</li>` : ""}<li><span class="num n">${esc(r.no)}</span><span><b>${esc(r.nick_name ?? r.name)}</b><small>${esc(sub(r))}</small></span><span class="num">${jp(r.score)}${r.ref ? "<small>以上</small>" : ""}</span></li>`).join("")}</ol>${all.length > cut.length ? `<button class="btn sub" id="${ID("more")}">${all.length}${unit}すべて見る</button>` : ""}`
+      : q ? "見つかりません。載るのは上位だけです。" : on ? `${esc(v.ally)}の人は、この日の上位にいません。` : "この日の順位はまだありません。";
+    if ($(ID("more"))) $(ID("more")).onclick = () => { v.all = true; rows(); };
+    if ($(ID("rcopy"))) $(ID("rcopy")).onclick = e => {
+      const t = Date.parse(R.at), phase = v.phase === "overall" ? "合計" : `${WD[v.phase.slice(4) - 1]}曜`;
+      const head = `【${v.x ? kid + "の" : ""}${R.old ? "前回の" : ""}SvS準備 ${phase} ${on ? v.ally + "の個人" : solo ? "個人" : "同盟"}順位】${R.old || !t ? "" : `${md(t)} ${hm(t)}時点`}`;
       const line = r => r.ref ? `・${r.nick_name}${on ? "" : `［${ally(r)}］`} ${jp(r.score)}以上（${r.ds.join("・")}）` : solo ? `${r.no}位 ${r.nick_name}${on ? "" : `［${ally(r)}］`} ${jp(r.score)}${on ? `（王国${r.rank}位）` : ""}` : `${r.no}位 ［${r.abbr ?? ""}］${r.name ?? ""} ${jp(r.score)}`;
       copyText(e.currentTarget, [head, ...cut.flatMap((r, i) => r.ref && !cut[i - 1]?.ref ? ["▼参考：合計の上位に入っていない人（載った日の点だけ）", line(r)] : [line(r)])].join("\n"), label);
     };
   };
   rows();
-  $("q").oninput = e => { rQ = e.target.value; rows(); };
-  if ($("ally")) $("ally").onchange = e => { rAlly = e.target.value; rows(); };
-  $("rank").querySelectorAll(".tabs button").forEach(b => b.onclick = () => { if (b.dataset.t) { rType = b.dataset.t; rQ = ""; } else rPhase = b.dataset.p; rAll = false; const sel = b.dataset.t ? `[data-t="${b.dataset.t}"]` : `[data-p="${b.dataset.p}"]`; drawRank(); $("rank").querySelector(sel).focus(); });
+  $(ID("q")).oninput = e => { v.q = e.target.value; rows(); };
+  if ($(ID("ally"))) $(ID("ally")).onchange = e => { v.ally = e.target.value; rows(); };
+  $(v.box).querySelectorAll(".tabs button").forEach(b => b.onclick = () => { if (b.dataset.t) { v.type = b.dataset.t; v.q = ""; } else v.phase = b.dataset.p; v.all = false; const sel = b.dataset.t ? `[data-t="${b.dataset.t}"]` : `[data-p="${b.dataset.p}"]`; rankView(v); $(v.box).querySelector(sel).focus(); });
+}
+function drawRank() {
+  const R = S?.ranks;
+  if (!phasesOf(R).length) { $("rank").innerHTML = `<h2>準備の順位</h2><div class="card">順位は、準備期間が始まるとここに出ます。</div>`; return; }
+  rankView(Object.assign(mine, { R, kid: site?.kid, title: `<h2>${R.old ? "前回の準備の順位" : "準備の順位"}</h2>` }));
+}
+// ---------- 相手の前回の準備 ----------
+function drawFoePrev() {
+  const o = S.opp, pr = (o.history || []).find(r => r.days?.some(d => Number(d.state_score))), my = last(), R = S.oppPrev;
+  if (!pr) { $("oprev").innerHTML = ""; return; }
+  const best = [...pr.days].sort((x, y) => y.state_score - x.state_score)[0], d = (r, n) => r?.days?.find(x => x.day === n)?.state_score;
+  $("oprev").innerHTML = `<div class="two"><div class="card"><h3>前回の準備の点数</h3>
+    <p style="margin:0 0 4px"><b>${esc(o.kid)}の前回（${md(when(pr))}）</b><br>対 ${esc(pr.opponent ?? "?")}　${jp(pr.prep_score)} 対 ${jp(pr.opponent_prep_score)}</p><p style="margin:0 0 16px">${badge(pr)}</p>
+    ${key(o.kid)}${duel([["<b>合計</b>", my?.prep_score, pr.prep_score], ...WD.map((w, i) => [`${w}曜`, d(my, i + 1), d(pr, i + 1)])])}
+    <p>${esc(o.kid)}の点がいちばん多かったのは<b>${WD[best.day - 1]}曜（${DAYS[best.day - 1].name}）</b>。</p>
+    <p class="dim">それぞれの前回の点です。${esc(site?.kid)}は対 ${esc(my?.opponent ?? "?")}、${esc(o.kid)}は対 ${esc(pr.opponent ?? "?")}でした。</p></div><div id="orank"></div></div>`;
+  if (phasesOf(R).length) rankView(Object.assign(foes, { R, kid: o.kid, title: `<h3>${esc(o.kid)}の前回の準備の順位</h3>` }));
+  else $("orank").innerHTML = `<div class="card"><h3>${esc(o.kid)}の前回の準備の順位</h3>個人と同盟の順位は、データ元から取れていません。</div>`;
 }
 // ---------- 強い人の比較 ----------
 const BOARDS = [["labyrinth", "地底探検 総合"], ["land_of_heroes", "英雄の地"], ["cave_of_monsters", "獣の洞窟"], ["charm_mine", "宝石鉱山"], ["research_center", "地下科学研究所"], ["gear_forge", "装備の鍛冶炉"], ["gaia_heart", "大地の心"],
@@ -307,12 +328,12 @@ function drawFoe() {
     $("foe").innerHTML = `<h2>相手の王国${k ? " " + esc(k) : ""}</h2><div class="card">${k ? "相手のデータは、次の更新で入ります。" : S?.current?.bye ? "今回は対戦相手がいません。" : "相手が決まると、ここに両王国の比較が出ます。組み合わせは準備期間の前の土日です。"}</div><div class="two" style="margin-top:12px">${strong}</div>`;
     drawStrong(); return;
   }
-  const a = u.state, b = o.state, pr = (o.history || []).find(r => r.days?.some(d => Number(d.state_score))), best = pr && [...pr.days].sort((x, y) => y.state_score - x.state_score)[0];
-  $("foe").innerHTML = `<h2>相手の王国 ${esc(k)}</h2><div class="two">${strong}<div class="stack"><div class="card" id="one"></div>
+  const a = u.state, b = o.state;
+  $("foe").innerHTML = `<h2>相手の王国 ${esc(k)}</h2><div id="oprev" style="margin-bottom:24px"></div><div class="two">${strong}<div class="stack"><div class="card" id="one"></div>
     <div class="card"><h3>王国の数字</h3>${key(k)}${duel([["7日で動いている人", a.active_7d, b.active_7d, int], ["英雄（装備こみ）", a.hero_total, b.hero_total], ["英雄装備", a.hero_equip, b.hero_equip], ["領主装備", a.chief_gear_power, b.chief_gear_power], ["領主宝石", a.chief_charm_power, b.chief_charm_power], ["ペット", a.pet_power, b.pet_power], ["専門家", a.master_power, b.master_power], ["研究", a.research_power, b.research_power], ["兵士", a.troop_power, b.troop_power], ["総戦力", a.power, b.power]]) || "データがありません。"}<p class="dim">英雄から兵士までは、上位100人の合計です。戦力は兵の数を含むので、戦闘の強さとは一致しません。</p></div></div>
     <div class="card"><h3>相手の上位の同盟</h3><ol class="rank">${(o.alliances || []).map((x, i) => `<li><span class="num n">${i + 1}</span><span><b>${esc(x.name || x.abbr)}</b><small>${esc(x.abbr)}${has(x.member_count) ? `　${int(x.member_count)}人` : ""}</small></span><span class="num">${jp(x.score)}</span></li>`).join("")}</ol></div>
-    <div class="card"><h3>相手のこれまで</h3>${best ? `<p style="margin:0 0 8px">前回の準備で点がいちばん多かった日は<b>${WD[best.day - 1]}曜（${jp(best.state_score)}）</b>。</p>` : ""}${pastList((o.history || []).slice(0, 4))}</div></div>`;
-  drawStrong(); drawOne();
+    <div class="card"><h3>相手のこれまで</h3>${pastList((o.history || []).slice(0, 4))}</div></div>`;
+  drawFoePrev(); drawStrong(); drawOne();
 }
 const pastList = l => l.length ? `<ol class="rank past">${l.map(r => `<li><span class="num">${md(when(r))}</span><span><b>対 ${esc(r.opponent ?? "?")}</b>${has(r.prep_score) ? `<small>準備 ${jp(r.prep_score)} 対 ${jp(r.opponent_prep_score)}</small>` : ""}</span><span class="rs">${badge(r) || "–"}</span></li>`).join("")}</ol>` : "記録がありません。";
 function drawPast() {
@@ -328,7 +349,7 @@ function draw() {
   drawClock(); drawFront(); drawNotice(); drawToday(); drawScore();
   const f = document.activeElement?.id;
   if (f !== "q") { drawRank(); if (f === "ally") $("ally")?.focus(); }
-  if (!/^(fb|pa|pb)$/.test(f || "")) drawFoe();
+  if (!/^(fb|pa|pb|oq|oally)$/.test(f || "")) drawFoe();
   drawPast();
   $("upd").textContent = S?.updated_at ? `データ更新 ${md(Date.parse(S.updated_at))} ${hm(Date.parse(S.updated_at))}（日本時間）。1時間ごとの予定です。` : loaded ? "データはまだ読み込めていません。少し時間をおいて開き直してください。" : "";
 }
