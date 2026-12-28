@@ -76,6 +76,8 @@ h3 { margin:0 0 8px; font-size:16px }
 .chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px } .chips button { min-height:40px; padding:4px 12px; border:1px solid var(--line); border-radius:8px; background:var(--card); font-weight:700; font-size:14px } .chips button[aria-pressed=true] { background:var(--us); border-color:var(--us); color:#fff }
 h4 { margin:24px 0 8px; font-size:15px } .gear { display:grid; grid-template-columns:1fr 1fr; gap:0 16px } .gear ul { list-style:none; margin:0; padding:0; min-width:0 } .gear li { padding:10px 0; border-top:1px solid var(--line) } .gear small { display:block; font-size:12px; color:var(--mute) }
 .gear table { width:100%; border-collapse:collapse; table-layout:fixed; margin-top:4px } .gear th { font-size:12px; font-weight:400; color:var(--mute); padding:0; white-space:nowrap } .gear td { text-align:center; padding:0; font-size:16px }
+.wait { background:#FFF6E3; border-color:#E9C98A } section .wait + h2 { margin-top:24px }
+section > h2 { margin:0 0 12px }
 .mix { margin:0 0 12px } .pair { display:grid; grid-template-columns:1fr 1fr; gap:0 8px } .pair .key { grid-column:1/-1; margin-bottom:4px } .pair select { min-width:0 } .pair .nm { margin-bottom:16px; min-width:0; overflow-wrap:anywhere; line-height:1.4 } .pair .nm:last-child { text-align:right } .pair small { display:block; color:var(--mute); font-size:12px } .stack { display:grid; gap:12px }
 .key { display:flex; justify-content:space-between; font-weight:700; margin-bottom:12px } .key :first-child { color:var(--us) } .key :last-child { color:var(--them) }
 
@@ -184,14 +186,17 @@ function drawToday() {
   $("today").querySelectorAll("[data-d]").forEach(b => b.onclick = () => { dayTab = +b.dataset.d; drawToday(); $("today").querySelector(`[data-d="${dayTab}"]`).focus(); });
   $("copy").onclick = e => copyText(e.currentTarget, `【SvS ${i + 1}日目 ${WD[i]}曜 ${d.name}】\n${d.use.map(([n, s]) => `・${n}${s ? `（${s}）` : ""}`).join("\n")}\n${d.tip}`, "チャット用にコピー");
 }
+// 準備中なのに今回のデータがまだ無いときの知らせ
+const waiting = () => plan().i >= 0 ? `<div class="card wait"><b>今回はまだ出ていません。</b><br>データ元（Whiteout Stats）に出しだい、ここに表示します。${S?.updated_at ? `最後の確認は${hm(Date.parse(S.updated_at))}です。` : ""}今の点は、ゲーム内で見てください。</div>` : "";
 function drawScore() {
   const c = S?.current, cur = c && (c.days || []).some(d => has(d.state_score) && (Number(d.state_score) || Number(d.opponent_score)));
   const r = cur ? c : last();
   const total = r && (cur ? has(c.us) ? [c.us, c.them] : null : has(r.prep_score) ? [r.prep_score, r.opponent_prep_score] : null);
   const body = r ? duel([...(total ? [["<b>合計</b>", ...total]] : []), ...(r.days || []).map(d => [`${WD[d.day - 1] ?? ""}曜${cur && d.end_ts && d.end_ts * 1000 > Date.now() ? "（途中）" : ""}`, d.state_score, d.opponent_score])]) : "";
-  $("score").innerHTML = `<h2>${cur ? "準備の点数" : r ? "前回の準備の点数" : "準備の点数"}</h2>
+  const w = cur ? "" : waiting();
+  $("score").innerHTML = `${w ? `<h2>準備の点数</h2>${w}` : ""}<h2>${cur ? "準備の点数" : r ? "前回の準備の点数" : "準備の点数"}</h2>
     <div class="card">${body ? key(r.opponent) + body + (cur ? "" : `<p class="dim">${md(when(r))}の対戦　${badge(r)}</p>`) : `点数は、準備期間が始まるとここに出ます。`}</div>
-    ${cur || !body ? "" : `<p class="dim">今回の点数は、準備期間が始まるとここに出ます。</p>`}`;
+    ${cur || !body || w ? "" : `<p class="dim">今回の点数は、準備期間が始まるとここに出ます。</p>`}`;
 }
 const ally = r => r.alliance_abbr || "無所属";
 async function copyText(b, text, label) {
@@ -249,7 +254,7 @@ function rankView(v) {
 function drawRank() {
   const R = S?.ranks;
   if (!phasesOf(R).length) { $("rank").innerHTML = `<h2>準備の順位</h2><div class="card">順位は、準備期間が始まるとここに出ます。</div>`; return; }
-  rankView(Object.assign(mine, { R, kid: site?.kid, title: `<h2>${R.old ? "前回の準備の順位" : "準備の順位"}</h2>` }));
+  rankView(Object.assign(mine, { R, kid: site?.kid, title: `${R.old && waiting() ? `<h2>準備の順位</h2>${waiting()}` : ""}<h2>${R.old ? "前回の準備の順位" : "準備の順位"}</h2>` }));
 }
 // ---------- 相手の前回の準備 ----------
 function drawFoePrev() {

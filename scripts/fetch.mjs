@@ -171,6 +171,16 @@ if (live) await part("ランキング", async () => {
   else if (!r.old) out.ranks = null; // 今回の順位がまだない間、前回のものを今回と見せない
   return `${Object.keys(r.players).length + Object.keys(r.alliances).length} 種類${r.old ? "（前回）" : ""}`;
 });
+else if (card && Date.now() >= monday) await part("ランキング", async () => {
+  // 点数がまだ出ていない間も、順位だけ先に出ていないか見る。前回の順位が返ることがあるので見分ける
+  const j = await api(rankPath(KID, "players", "overall")), rows = rankRows(j, "players"), before = out.ranks?.players?.overall?.[0];
+  const fresh = rows.length && (j.season != null ? Number(j.season) === Number(card.season) : !out.ranks?.old || rows[0].score !== before?.score);
+  if (!fresh) return `今回の分はまだなし（${rows.length} 件、シーズン ${j?.season ?? "不明"}）`;
+  const r = { v: 2, season: card.season, old: false, at: now, players: {}, alliances: {} };
+  await fillRanks(r, KID, ["overall", ...[1, 2, 3, 4, 5].filter((d) => monday + (d - 1) * 864e5 <= Date.now()).map((d) => `day_${d}`)]);
+  out.ranks = r;
+  return `点数より先に取得（${rows.length} 人）`;
+});
 await part(`王国 ${KID}`, async () => { out.us = await kingdom(KID); });
 if (opponent && opponent !== KID) await part(`相手 ${opponent}`, async () => {
   const k = await kingdom(opponent);
